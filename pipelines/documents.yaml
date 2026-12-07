@@ -1,34 +1,28 @@
 # Clean up English documents, then build their shared vocabulary.
-datafile: ../data/documents.jsonl
+input: ../data/documents.jsonl
+output: ../data/vocabulary.jsonl
 
-pipeline:
-  filter:
-    in_vars: lang
-    apply: true
-    func: "lambda lang: lang == 'en'"
-  map:
-    in_vars: tokens
-    func: "lambda tokens: [t.lower() for t in tokens]"
-  map:
-    in_vars: ratings
-    out_var: avg_rating
-    func: "lambda rs: sum(rs) / len(rs) if rs else None"
-  map:
-    in_vars: meta
-    out_var: author
-    func: "lambda meta: meta['author']"
-  filter:
-    in_vars: avg_rating
-    out_var: well_rated
-    func: "lambda r: r is not None and r >= 4"
+steps:
+  - keep:
+      when: lang == 'en'
 
-pipeline:
-  reduce:
-    in_vars: tokens
-    out_var: vocabulary
-    initial: []
-    func: "lambda acc, tokens: set(acc).union(tokens)"
-  # A set can't be written as JSON, and sorting once here is far cheaper than per record.
-  map:
-    in_vars: vocabulary
-    func: "lambda v: sorted(v)"
+  - set-var:
+      tokens: "[token.lower() for token in tokens]"
+
+  - set-var:
+      avg_rating: sum(ratings) / len(ratings) if ratings else None
+
+  - set-var:
+      author: meta['author']
+
+  - set-var:
+      well_rated: avg_rating is not None and avg_rating >= 4
+
+  - reduce:
+      into: vocabulary
+      initial: []
+      update: set(acc).union(tokens)
+
+  - write:
+      fields:
+        vocabulary: sorted(vocabulary)

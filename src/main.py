@@ -15,22 +15,26 @@ def main() -> None:
         "--output",
         type=Path,
         metavar="PATH",
-        help="write the resulting records to this JSONL file instead of stdout",
+        help="write to this JSONL file, overriding the YAML output path",
     )
     parser.add_argument(
         "--check",
         action="store_true",
-        help="predict the flow and field types on a data sample instead of running",
+        help="validate the pipeline against the input without writing output",
     )
     parser.add_argument(
         "--sample",
         type=int,
-        default=100,
         metavar="N",
-        help="number of records --check samples from the datafile (default: 100)",
+        help="limit --check to the first N input records (default: all records)",
     )
     args = parser.parse_args()
-    spec = load_spec(args.config)
+    if args.sample is not None and (not args.check or args.sample < 0):
+        parser.error("--sample requires --check and a non-negative record count")
+    try:
+        spec = load_spec(args.config)
+    except Exception as exc:
+        parser.exit(1, f"{args.config}: {type(exc).__name__}: {exc}\n")
 
     if args.check:
         result = check_spec(spec, args.sample)
@@ -38,10 +42,11 @@ def main() -> None:
         sys.exit(0 if result.ok else 1)
 
     print("\n".join(format_plan(spec)), file=sys.stderr)
-    if args.output is None:
+    output = args.output if args.output is not None else spec.output
+    if output is None:
         write_jsonl(run(spec), sys.stdout.buffer)
     else:
-        save_jsonl(run(spec), args.output)
+        save_jsonl(run(spec), output)
 
 
 if __name__ == "__main__":

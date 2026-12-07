@@ -1,9 +1,4 @@
-"""Parse a pipeline YAML file into a `Spec`.
-
-The README format repeats the `pipeline` key, which a normal YAML mapping
-would collapse into one entry. We therefore load every mapping as an ordered
-list of (key, value) pairs, keeping both the duplicates and their order.
-"""
+"""Parse a pipeline YAML file into a `Spec`."""
 
 import importlib
 import json
@@ -18,14 +13,8 @@ import yaml
 
 from ops import compile_expression
 
-STEP_KINDS = frozenset({"map", "filter", "reduce"})
-
-
 class Pairs(list[tuple[Any, Any]]):
-    """A YAML mapping as ordered (key, value) pairs, so repeated keys survive.
-
-    A distinct type, so `to_plain` can tell a loaded mapping apart from a YAML list.
-    """
+    """Keep YAML mapping entries separate so validation can detect duplicate keys."""
 
 
 @dataclass(frozen=True)
@@ -43,29 +32,19 @@ class Grouping:
 @dataclass(frozen=True)
 class Step:
     kind: str
-    in_vars: tuple[str, ...] | None  # None passes the entire row to an expression.
     func: Callable[..., Any]
     source: str
-    out_var: str | None = None
+    target: str | None = None
     initial: Any = 0
-    apply: bool = False
     when: RowExpression | None = None
     grouping: Grouping | None = None
-
-    @property
-    def target(self) -> str | None:
-        """The field this step writes to, or None for a filter that only selects records."""
-        if self.kind == "filter" and self.apply:
-            return None
-        if self.kind == "reduce":
-            return self.out_var
-        return self.out_var or (self.in_vars[0] if self.in_vars else None)
 
 
 @dataclass(frozen=True)
 class Spec:
     datafile: Path
-    pipelines: tuple[tuple[Step, ...], ...]
+    steps: tuple[Step, ...]
+    output: Path | None = None
 
 
 class _PairsLoader(yaml.SafeLoader):
@@ -93,23 +72,6 @@ def to_plain(value: Any) -> Any:
 _PairsLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_pairs)
 
 
-def parse_in_vars(raw: str | list[str]) -> tuple[str, ...]:
-    """Accept either `a, b, d` or a YAML list `[a, b, d]`."""
-    names = raw.split(",") if isinstance(raw, str) else raw
-    return tuple(name.strip() for name in names if name.strip())
-
-
-def resolve_func(source: str) -> Callable[..., Any]:
-    """Turn a lambda expression or a dotted import path into a callable.
-
-    Lambdas are evaluated with `eval`, so only run trusted config files.
-    """
-    source = source.strip()
-    if source.startswith("lambda"):
-        return eval(source, {})
-    return resolve_import(source)
-
-
 def resolve_import(source: str) -> Callable[..., Any]:
     module_name, _, attr = source.rpartition(".")
     if not module_name or not attr:
@@ -118,43 +80,6 @@ def resolve_import(source: str) -> Callable[..., Any]:
     if not callable(func):
         raise ValueError(f"{source!r} is not callable")
     return func
-
-
-def parse_step(kind: str, fields: Pairs) -> Step:
-    if kind not in STEP_KINDS:
-        raise ValueError(f"Unknown step {kind!r}, expected one of {sorted(STEP_KINDS)}")
-    options = dict(fields)
-    if "func" not in options or "in_vars" not in options:
-        raise ValueError(f"{kind} step needs both 'in_vars' and 'func'")
-
-    in_vars = parse_in_vars(options["in_vars"])
-    out_var = options.get("out_var")
-    apply = options.get("apply", False)
-    if not isinstance(apply, bool):
-        raise ValueError(f"'apply' must be true or false, got {apply!r}")
-    if apply and kind != "filter":
-        raise ValueError(f"'apply' is only valid on filter steps, not {kind}")
-    if not in_vars:
-        raise ValueError(f"{kind} step has no in_vars")
-    if kind == "reduce" and out_var is None:
-        raise ValueError("reduce step needs an 'out_var'")
-    writes_per_record = kind == "map" or (kind == "filter" and not apply)
-    if writes_per_record and len(in_vars) > 1 and out_var is None:
-        raise ValueError(f"{kind} step with several in_vars needs an 'out_var'")
-
-    return Step(
-        kind=kind,
-        in_vars=in_vars,
-        func=resolve_func(options["func"]),
-        source=options["func"].strip(),
-        out_var=out_var,
-        initial=to_plain(options.get("initial", 0)),
-        apply=apply,
-    )
-
-
-def parse_pipeline(steps: Pairs) -> tuple[Step, ...]:
-    return tuple(parse_step(kind, fields) for kind, fields in steps)
 
 
 def _mapping(value: Any, label: str) -> dict[str, Any]:
@@ -191,7 +116,7 @@ def _assignment_condition(
 
 def _literal_assignment(target: str, value: Any, condition: RowExpression | None) -> Step:
     value = to_plain(value)
-    return Step("map", None, lambda _row: deepcopy(value), repr(value), out_var=target, when=condition)
+    return Step("set-var", lambda _row: deepcopy(value), repr(value), target=target, when=condition)
 
 
 def _parse_assignment(fields: Any, functions: dict[str, Callable[..., Any]]) -> Step:
@@ -202,7 +127,7 @@ def _parse_assignment(fields: Any, functions: dict[str, Callable[..., Any]]) -> 
     _text(target, "set-var field")
     if not isinstance(assignment, Pairs):
         source = _text(assignment, "set-var expression").strip()
-        return Step("map", None, compile_expression(source, functions), source, out_var=target)
+        return Step("set-var", compile_expression(source, functions), source, target=target)
 
     options = _mapping(assignment, "set-var assignment")
     if options.keys() - {"value", "expression", "when"} or len(options.keys() & {"value", "expression"}) != 1:
@@ -210,7 +135,7 @@ def _parse_assignment(fields: Any, functions: dict[str, Callable[..., Any]]) -> 
     condition = _assignment_condition(options, functions)
     if "expression" in options:
         source = _text(options["expression"], "set-var expression").strip()
-        return Step("map", None, compile_expression(source, functions), source, out_var=target, when=condition)
+        return Step("set-var", compile_expression(source, functions), source, target=target, when=condition)
 
     return _literal_assignment(target, options["value"], condition)
 
@@ -222,7 +147,7 @@ def _parse_keep(expression: Any, functions: dict[str, Callable[..., Any]]) -> St
             raise ValueError("keep needs exactly 'when'")
         expression = options["when"]
     source = _text(expression, "keep expression").strip()
-    return Step("filter", None, compile_expression(source, functions), source, apply=True)
+    return Step("keep", compile_expression(source, functions), source)
 
 
 def _parse_reduction(fields: Any, functions: dict[str, Callable[..., Any]]) -> Step:
@@ -241,13 +166,12 @@ def _parse_reduction(fields: Any, functions: dict[str, Callable[..., Any]]) -> S
     target = _text(options["into"], "reduce output field")
     source = _text(options["update"], "reduce update expression").strip()
     return Step(
-        "reduce", None, compile_expression(source, functions, reducer=True, grouped=grouped), source,
-        out_var=target, initial=to_plain(options["initial"]), grouping=grouping,
+        "reduce", compile_expression(source, functions, reducer=True, grouped=grouped), source,
+        target=target, initial=to_plain(options["initial"]), grouping=grouping,
     )
 
 
-def _parse_expression_step(value: Any, functions: dict[str, Callable[..., Any]]) -> Step:
-    options = _mapping(value, "step")
+def _parse_expression_step(options: dict[str, Any], functions: dict[str, Callable[..., Any]]) -> Step:
     if "set-var" in options and "to" in options:
         if options.keys() - {"set-var", "to", "when"}:
             raise ValueError("literal assignment accepts only 'set-var', 'to', and optional 'when'")
@@ -265,14 +189,67 @@ def _parse_expression_step(value: Any, functions: dict[str, Callable[..., Any]])
             raise ValueError("each step must contain exactly one of 'set-var', 'keep', or 'reduce'")
 
 
-def _parse_steps_spec(document: Pairs, base_dir: Path) -> Spec:
+def _sequence(value: Any, label: str) -> list[Any]:
+    if not isinstance(value, list) or isinstance(value, Pairs):
+        raise ValueError(f"{label} must be a sequence")
+    return value
+
+
+def _write_projection(fields: Any, functions: dict[str, Callable[..., Any]]) -> Step:
+    if isinstance(fields, Pairs):
+        expressions = {
+            _text(name, "write field"): _row_expression(value, f"write field {name!r}", functions)
+            for name, value in _mapping(fields, "write fields").items()
+        }
+        source = ", ".join(f"{name!r} = `{expr.source}`" for name, expr in expressions.items())
+        return Step("write", lambda row: {name: expr.evaluate(row) for name, expr in expressions.items()}, source)
+
+    names = (fields,) if isinstance(fields, str) else tuple(_sequence(fields, "write fields"))
+    names = tuple(_text(name, "write field") for name in names)
+    if len(set(names)) != len(names):
+        raise ValueError("write fields must be unique")
+    return Step("write", lambda row: {name: row[name] for name in names}, ", ".join(map(repr, names)))
+
+
+def _parse_write(value: Any, functions: dict[str, Callable[..., Any]]) -> tuple[Step, ...]:
+    operations: tuple[Step, ...] = ()
+    fields = value
+    if isinstance(value, Pairs):
+        options = _mapping(value, "write")
+        if "fields" not in options or options.keys() - {"fields", "steps"}:
+            raise ValueError("write needs 'fields' and accepts optional 'steps'")
+        fields = options["fields"]
+        operations = tuple(
+            _parse_expression_step(_mapping(item, "write step"), functions)
+            for item in _sequence(options.get("steps", []), "write steps")
+        )
+    return (*operations, _write_projection(fields, functions))
+
+
+def _parse_steps(options: dict[str, Any], functions: dict[str, Callable[..., Any]]) -> tuple[Step, ...]:
+    default_steps = [] if "write" in options else None
+    entries = _sequence(options.get("steps", default_steps), "steps")
+    steps = []
+    for position, item in enumerate(entries, 1):
+        step = _mapping(item, "step")
+        if step.keys() == {"write"}:
+            if position != len(entries) or "write" in options:
+                raise ValueError("write must be the final step and may be specified only once")
+            steps.extend(_parse_write(step["write"], functions))
+        else:
+            steps.append(_parse_expression_step(step, functions))
+    if "write" in options:
+        steps.extend(_parse_write(options["write"], functions))
+    return tuple(steps)
+
+
+def parse_spec(document: Pairs, base_dir: Path) -> Spec:
+    """Build a Spec and resolve paths against the configuration directory."""
     options = _mapping(document, "configuration")
-    if unknown := options.keys() - {"input", "steps", "functions"}:
+    if unknown := options.keys() - {"input", "output", "steps", "functions", "write"}:
         raise ValueError(f"unknown configuration keys: {sorted(unknown)}")
     datafile = _text(options.get("input"), "input")
-    steps = options.get("steps")
-    if not isinstance(steps, list) or isinstance(steps, Pairs):
-        raise ValueError("steps must be a sequence")
+    output = base_dir / _text(options["output"], "output") if "output" in options else None
 
     functions = {}
     for name, reference in _mapping(options.get("functions", Pairs()), "functions").items():
@@ -280,27 +257,7 @@ def _parse_steps_spec(document: Pairs, base_dir: Path) -> Spec:
             raise ValueError(f"invalid function name {name!r}")
         functions[name] = resolve_import(_text(reference, f"function {name!r}").strip())
 
-    return Spec(base_dir / datafile, (tuple(_parse_expression_step(step, functions) for step in steps),))
-
-
-def parse_spec(document: Pairs, base_dir: Path) -> Spec:
-    """Build a Spec in either configuration format."""
-    if not isinstance(document, Pairs):
-        raise ValueError("configuration must be a mapping")
-    if any(key in ("input", "steps", "functions") for key, _ in document):
-        return _parse_steps_spec(document, base_dir)
-
-    datafiles = [value for key, value in document if key == "datafile"]
-    if len(datafiles) != 1:
-        raise ValueError("config needs exactly one 'datafile'")
-    unknown = {key for key, _ in document} - {"datafile", "pipeline"}
-    if unknown:
-        raise ValueError(f"Unknown top-level keys: {sorted(unknown)}")
-
-    return Spec(
-        datafile=base_dir / datafiles[0],
-        pipelines=tuple(parse_pipeline(value) for key, value in document if key == "pipeline"),
-    )
+    return Spec(base_dir / datafile, _parse_steps(options, functions), output=output)
 
 
 def load_spec(path: Path) -> Spec:
@@ -309,32 +266,22 @@ def load_spec(path: Path) -> Spec:
 
 
 def format_step(step: Step) -> str:
-    """One-line description of a step's settings, e.g. `map in_vars=(a, b) out_var=ab func=`...``."""
-    if step.in_vars is None:
-        if step.kind == "reduce":
-            initial = json.dumps(step.initial, default=str)
-            grouping = ""
-            if step.grouping is not None:
-                grouping = f" by=`{step.grouping.key.source}` value=`{step.grouping.value.source}`"
-            return f"reduce into={step.target}{grouping} initial={initial} update=`{step.source}`"
-        if step.kind == "filter":
-            return f"keep when `{step.source}`"
-        condition = f" when `{step.when.source}`" if step.when else ""
-        return f"set-var {step.target} to `{step.source}`{condition}"
-
-    parts = [step.kind, f"in_vars=({', '.join(step.in_vars)})"]
-    if step.target:
-        parts.append(f"out_var={step.target}")
-    if step.apply:
-        parts.append("apply=true")
+    """Describe the configured operation on one line."""
     if step.kind == "reduce":
-        parts.append(f"initial={json.dumps(step.initial, default=str)}")
-    parts.append(f"func=`{step.source}`")
-    return " ".join(parts)
+        initial = json.dumps(step.initial, default=str)
+        grouping = ""
+        if step.grouping is not None:
+            grouping = f" by=`{step.grouping.key.source}` value=`{step.grouping.value.source}`"
+        return f"reduce into={step.target}{grouping} initial={initial} update=`{step.source}`"
+    if step.kind == "keep":
+        return f"keep when `{step.source}`"
+    if step.kind == "write":
+        return f"write {step.source}" if step.source else "write empty records"
+    condition = f" when `{step.when.source}`" if step.when else ""
+    return f"set-var {step.target} to `{step.source}`{condition}"
 
 
 def format_plan(spec: Spec) -> Iterator[str]:
     yield f"Data: {spec.datafile}"
-    for number, steps in enumerate(spec.pipelines, start=1):
-        yield f"Pipeline {number}"
-        yield from (f"  {position}. {format_step(step)}" for position, step in enumerate(steps, start=1))
+    yield "Steps"
+    yield from (f"  {position}. {format_step(step)}" for position, step in enumerate(spec.steps, start=1))

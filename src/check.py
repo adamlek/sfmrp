@@ -1,24 +1,20 @@
-"""Predict the flow and field types of a Spec without running it on the full data.
-
-Types are inferred by running each operation
-on a small sample of records and recording the type of every field after it.
-"""
+"""Validate pipeline operations and JSONL output without writing a file."""
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import islice
 
 from config import Spec, Step, format_step
-from pipeline import STEP_FUNCTIONS, Record, read_jsonl
+from pipeline import STEP_FUNCTIONS, Record, Records, encode_jsonl_record, read_jsonl
 
 MISSING = "<missing>"
+SCHEMA_SAMPLE_SIZE = 100
 
 type Schema = dict[str, frozenset[str]]
 
 
 @dataclass(frozen=True)
 class StepReport:
-    pipeline: int
     position: int
     summary: str
     records_in: int
@@ -34,32 +30,51 @@ class CheckResult:
     input_schema: Schema
     output_schema: Schema
     reports: tuple[StepReport, ...]
+    sampled: bool = False
+    error: str | None = None
 
     @property
     def ok(self) -> bool:
-        return not any(report.error for report in self.reports)
+        return self.error is None and not any(report.error for report in self.reports)
 
 
-def type_name(value: object) -> str:
+def type_name(value: object, depth: int = 0) -> str:
     """Name a value's type, including element types for containers, e.g. `list[int]` or `dict[str, float]`."""
+    name = type(value).__name__
+    if depth >= 4:
+        return name
     match value:
         case list() | tuple() if value:
-            return f"{type(value).__name__}[{format_types(frozenset(map(type_name, value)))}]"
+            types = frozenset(type_name(item, depth + 1) for item in islice(value, SCHEMA_SAMPLE_SIZE))
+            return f"{name}[{format_types(types)}]"
         case dict() if value:
-            keys = format_types(frozenset(map(type_name, value)))
-            values = format_types(frozenset(map(type_name, value.values())))
-            return f"dict[{keys}, {values}]"
+            items = tuple(islice(value.items(), SCHEMA_SAMPLE_SIZE))
+            keys = frozenset(type_name(key, depth + 1) for key, _ in items)
+            values = frozenset(type_name(item, depth + 1) for _, item in items)
+            return f"dict[{format_types(keys)}, {format_types(values)}]"
         case _:
-            return type(value).__name__
+            return name
 
 
-def infer_schema(records: list[Record]) -> Schema:
-    """Map each field to the set of type names it holds, including MISSING if absent somewhere."""
-    fields = dict.fromkeys(field for record in records for field in record)
-    return {
-        field: frozenset(type_name(record[field]) if field in record else MISSING for record in records)
-        for field in fields
-    }
+@dataclass
+class _RecordStats:
+    count: int = 0
+    types: dict[str, set[str]] = field(default_factory=dict)
+    presence: dict[str, int] = field(default_factory=dict)
+
+    def observe(self, record: Record) -> None:
+        self.count += 1
+        if self.count <= SCHEMA_SAMPLE_SIZE:
+            for name, value in record.items():
+                self.types.setdefault(name, set()).add(type_name(value))
+                self.presence[name] = self.presence.get(name, 0) + 1
+
+    def schema(self) -> Schema:
+        sampled = min(self.count, SCHEMA_SAMPLE_SIZE)
+        return {
+            name: frozenset(types if self.presence[name] == sampled else types | {MISSING})
+            for name, types in self.types.items()
+        }
 
 
 def format_types(types: frozenset[str]) -> str:
@@ -83,67 +98,92 @@ def side_changes(before: Schema, after: Schema, target: str | None) -> tuple[str
     return tuple(f"{label}: {', '.join(items)}" for label, items in groups if items)
 
 
-def summarize(step: Step, before: Schema, after: Schema | None) -> str:
-    """One-line description, e.g. `map (a: int) -> a: float` or `filter d (apply)`."""
+def summarize(step: Step, after: Schema | None) -> str:
+    """Describe the step and any inferred output type."""
     if step.target is None:
-        if step.in_vars is None:
-            return f"keep when `{step.source}`"
-        return f"{step.kind} {', '.join(step.in_vars)} (apply)"
+        return format_step(step)
     output = format_types(after.get(step.target, frozenset())) if after is not None else "?"
     if step.grouping is not None:
         return f"{format_step(step)} -> {output}"
 
-    if step.in_vars is None:
-        inputs = [f"`{step.source}`"]
-    else:
-        inputs = [f"{name}: {format_types(before.get(name, frozenset()))}" for name in step.in_vars]
+    inputs = [f"`{step.source}`"]
     if step.kind == "reduce":
         inputs.insert(0, f"acc: {type_name(step.initial)}")
-    kind = "set-var" if step.kind == "map" and step.in_vars is None else step.kind
     condition = f" when `{step.when.source}`" if step.when else ""
-    return f"{kind} ({', '.join(inputs)}) -> {step.target}: {output}{condition}"
+    return f"{step.kind} ({', '.join(inputs)}) -> {step.target}: {output}{condition}"
 
 
-def missing_fields(step: Step, records: list[Record]) -> list[str]:
-    return [name for name in (step.in_vars or ()) if any(name not in record for record in records)]
+class _ValidationError(Exception):
+    def __init__(self, message: str, position: int | None = None) -> None:
+        super().__init__(message)
+        self.position = position
 
 
-def check_step(
-    records: list[Record], step: Step, pipeline: int, position: int
-) -> tuple[list[Record], StepReport]:
-    """Apply one step to the sample and report what happened to the records and their types."""
-    before = infer_schema(records)
-
-    def failed(error: str) -> tuple[list[Record], StepReport]:
-        return records, StepReport(pipeline, position, summarize(step, before, None), len(records), None, (), error=error)
-
-    if missing := missing_fields(step, records):
-        return failed(f"field(s) {', '.join(missing)} not present in every record")
+def _checked_input(spec: Spec, sample_size: int | None, stats: _RecordStats) -> Iterator[Record]:
     try:
-        result = list(STEP_FUNCTIONS[step.kind](records, step))
+        source = read_jsonl(spec.datafile)
+        records = source if sample_size is None else islice(source, sample_size)
+        for record in records:
+            stats.observe(record)
+            yield record
     except Exception as exc:
-        return failed(f"{type_name(exc)}: {exc}")
-
-    after = infer_schema(result)
-    summary = summarize(step, before, after)
-    if records and not result:
-        note = "no sample records kept; later types are predicted from the unfiltered sample"
-        return records, StepReport(pipeline, position, summary, len(records), 0, (), note=note)
-    changes = side_changes(before, after, step.target)
-    return result, StepReport(pipeline, position, summary, len(records), len(result), changes)
+        raise _ValidationError(f"input: {type_name(exc)}: {exc}") from exc
 
 
-def check_spec(spec: Spec, sample_size: int) -> CheckResult:
-    """Run every step on a sample of the data, stopping at the first error."""
-    sample = list(islice(read_jsonl(spec.datafile), sample_size))
-    records, reports = sample, []
-    steps = ((p, i, step) for p, steps in enumerate(spec.pipelines, 1) for i, step in enumerate(steps, 1))
-    for pipeline, position, step in steps:
-        records, report = check_step(records, step, pipeline, position)
-        reports.append(report)
-        if report.error:
-            break
-    return CheckResult(len(sample), infer_schema(sample), infer_schema(records), tuple(reports))
+def _checked_step(
+    records: Records, step: Step, position: int, stats: _RecordStats,
+) -> Iterator[Record]:
+    try:
+        for record in STEP_FUNCTIONS[step.kind](records, step):
+            stats.observe(record)
+            yield record
+    except _ValidationError:
+        raise
+    except Exception as exc:
+        raise _ValidationError(f"{type_name(exc)}: {exc}", position) from exc
+
+
+def _validate_output(records: Records) -> _ValidationError | None:
+    try:
+        for number, record in enumerate(records, 1):
+            try:
+                encode_jsonl_record(record)
+            except Exception as exc:
+                return _ValidationError(f"output record {number}: {type_name(exc)}: {exc}")
+    except _ValidationError as exc:
+        return exc
+    return None
+
+
+def _step_reports(
+    spec: Spec, stats: list[_RecordStats], failure: _ValidationError | None,
+) -> Iterator[StepReport]:
+    for position, step in enumerate(spec.steps, 1):
+        before, after = stats[position - 1], stats[position]
+        if failure is not None and failure.position == position:
+            error = f"input record {before.count}: {failure}" if before.count else str(failure)
+            yield StepReport(position, summarize(step, None), before.count, None, (), error=error)
+            return
+        output_schema = after.schema()
+        note = "no records kept" if step.kind == "keep" and before.count and not after.count else None
+        changes = side_changes(before.schema(), output_schema, step.target)
+        yield StepReport(position, summarize(step, output_schema), before.count, after.count, changes, note=note)
+
+
+def check_spec(spec: Spec, sample_size: int | None = None) -> CheckResult:
+    """Run the same operations as the pipeline and check that output can be serialized."""
+    if sample_size is not None and sample_size < 0:
+        raise ValueError("sample size must be non-negative")
+    stats = [_RecordStats() for _ in range(len(spec.steps) + 1)]
+    records = _checked_input(spec, sample_size, stats[0])
+    for position, step in enumerate(spec.steps, 1):
+        records = _checked_step(records, step, position, stats[position])
+    failure = _validate_output(records)
+    error = str(failure) if failure is not None and failure.position is None else None
+    return CheckResult(
+        stats[0].count, stats[0].schema(), stats[-1].schema(),
+        tuple(_step_reports(spec, stats, failure)), sampled=sample_size is not None, error=error,
+    )
 
 
 def format_counts(records_in: int, records_out: int) -> str:
@@ -152,12 +192,13 @@ def format_counts(records_in: int, records_out: int) -> str:
 
 
 def format_report(spec: Spec, result: CheckResult) -> Iterator[str]:
-    yield f"Data: {spec.datafile}  [{result.sample_size} records sampled]"
+    mode = "sampled" if result.sampled else "checked"
+    yield f"Data: {spec.datafile}  [{result.sample_size} records {mode}]"
     yield f"  {format_schema(result.input_schema)}"
+    if result.reports:
+        yield ""
+        yield "Steps"
     for report in result.reports:
-        if report.position == 1:
-            yield ""
-            yield f"Pipeline {report.pipeline}"
         status = (
             f"ERROR: {report.error}" if report.error else format_counts(report.records_in, report.records_out)
         )
@@ -168,3 +209,6 @@ def format_report(spec: Spec, result: CheckResult) -> Iterator[str]:
     if result.ok:
         yield ""
         yield f"Output: {format_schema(result.output_schema)}"
+    elif result.error:
+        yield ""
+        yield f"ERROR: {result.error}"

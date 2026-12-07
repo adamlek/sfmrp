@@ -8,6 +8,20 @@ from pipeline import run
 
 
 class ExpressionPipelineTests(unittest.TestCase):
+    def test_legacy_configuration_is_rejected(self) -> None:
+        with TemporaryDirectory() as temporary:
+            config = Path(temporary) / "pipeline.yaml"
+            config.write_text("""\
+datafile: records.jsonl
+pipeline:
+  filter:
+    in_vars: active
+    apply: true
+    func: "lambda active: active"
+""")
+            with self.assertRaisesRegex(ValueError, "unknown configuration keys"):
+                load_spec(config)
+
     def test_grouped_reduction_has_an_independent_seed_for_each_key(self) -> None:
         with TemporaryDirectory() as temporary:
             config = Path(temporary) / "pipeline.yaml"
