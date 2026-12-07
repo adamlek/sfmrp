@@ -1,0 +1,35 @@
+# Summarise each sensor's readings, then find the warmest active sensor.
+datafile: ../data/sensors.jsonl
+
+pipeline:
+  map:
+    in_vars: readings
+    out_var: mean
+    func: statistics.mean
+  map:
+    in_vars: readings
+    out_var: peak
+    func: "lambda rs: max(rs)"
+  map:
+    in_vars: location
+    out_var: lat
+    func: "lambda loc: loc['lat']"
+  map:
+    in_vars: battery
+    out_var: battery_low
+    func: "lambda b: b is None or b < 20"
+  filter:
+    in_vars: tags
+    out_var: outdoor
+    func: "lambda tags: 'outdoor' in tags"
+  filter:
+    in_vars: active
+    apply: true
+    func: "lambda active: active"
+
+pipeline:
+  reduce:
+    in_vars: sensor, peak
+    out_var: warmest
+    initial: null
+    func: "lambda acc, s, p: [s, p] if acc is None or p > acc[1] else acc"

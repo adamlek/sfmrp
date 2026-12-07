@@ -1,0 +1,8 @@
+{"id": 1, "customer": "alice", "items": ["pen", "notebook"], "quantities": [3, 1], "prices": [1.5, 4.25], "shipped": true, "coupon": null}
+{"id": 2, "customer": "bob", "items": ["stapler"], "quantities": [1], "prices": [12.0], "shipped": false, "coupon": "WELCOME10"}
+{"id": 3, "customer": "carol", "items": ["paper", "pen", "folder"], "quantities": [10, 5, 2], "prices": [0.1, 1.5, 3.0], "shipped": true, "coupon": null}
+{"id": 4, "customer": "alice", "items": ["desk lamp"], "quantities": [1], "prices": [34.99], "shipped": true, "coupon": "SPRING"}
+{"id": 5, "customer": "dave", "items": ["marker", "eraser"], "quantities": [4, 2], "prices": [2.0, 0.75], "shipped": true, "coupon": null}
+{"id": 6, "customer": "bob", "items": ["chair", "cushion"], "quantities": [1, 2], "prices": [89.0, 15.5], "shipped": true, "coupon": "WELCOME10"}
+{"id": 7, "customer": "erin", "items": ["notebook"], "quantities": [6], "prices": [4.25], "shipped": false, "coupon": null}
+{"id": 8, "customer": "carol", "items": ["monitor stand", "cable"], "quantities": [1, 3], "prices": [45.0, 6.99], "shipped": true, "coupon": null}

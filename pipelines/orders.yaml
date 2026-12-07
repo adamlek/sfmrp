@@ -1,0 +1,28 @@
+input: ../data/orders.jsonl
+
+functions:
+  sum_products: ops.sum_products
+
+steps:
+  - set-var:
+      total: round(sum_products(quantities, prices), 2)
+
+  - set-var:
+      n_items: "len(items)"
+
+  - set-var: coupon
+    to: "NONE"
+    when: bool(coupon) is False
+
+  - keep:
+      when: shipped is True
+
+  - keep:
+      when: total > 15
+
+  - reduce:
+      into: revenue_by_customer
+      by: customer
+      value: total
+      initial: 0
+      update: round(acc + value, 2)

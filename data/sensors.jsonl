@@ -1,0 +1,6 @@
+{"sensor": "s-01", "readings": [21.4, 21.9, 22.3, 22.1], "tags": ["indoor", "office"], "location": {"lat": 59.33, "lon": 18.07}, "active": true, "battery": 87}
+{"sensor": "s-02", "readings": [4.2, 3.8, 5.1], "tags": ["outdoor", "roof"], "location": {"lat": 59.34, "lon": 18.05}, "active": true, "battery": 42}
+{"sensor": "s-03", "readings": [19.0, 19.2], "tags": ["indoor", "lab"], "location": {"lat": 57.71, "lon": 11.97}, "active": false, "battery": null}
+{"sensor": "s-04", "readings": [-1.5, -0.8, 0.4, 1.2, 0.9], "tags": ["outdoor", "field", "experimental"], "location": {"lat": 55.6, "lon": 13.0}, "active": true, "battery": 15}
+{"sensor": "s-05", "readings": [23.8, 24.6, 25.1], "tags": ["indoor", "server room"], "location": {"lat": 59.33, "lon": 18.06}, "active": true, "battery": null}
+{"sensor": "s-06", "readings": [7.7, 8.4, 9.9, 8.8], "tags": ["outdoor"], "location": {"lat": 63.83, "lon": 20.26}, "active": true, "battery": 66}

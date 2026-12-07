@@ -1,0 +1,7 @@
+{"id": 1, "title": "Getting started", "lang": "en", "tokens": ["Install", "the", "package", "and", "run", "it"], "ratings": [5, 4, 5], "meta": {"author": "kim", "words": 6}}
+{"id": 2, "title": "Kom igång", "lang": "sv", "tokens": ["Installera", "paketet", "och", "kör", "det"], "ratings": [4, 4], "meta": {"author": "sara", "words": 5}}
+{"id": 3, "title": "Pipelines", "lang": "en", "tokens": ["A", "pipeline", "is", "a", "list", "of", "steps"], "ratings": [3, 5, 4, 4], "meta": {"author": "kim", "words": 7}}
+{"id": 4, "title": "Filters", "lang": "en", "tokens": ["Filters", "keep", "the", "records", "you", "want"], "ratings": [], "meta": {"author": "lee", "words": 6}}
+{"id": 5, "title": "Reduce", "lang": "en", "tokens": ["Reduce", "folds", "all", "records", "into", "one"], "ratings": [2, 3], "meta": {"author": "sara", "words": 6}}
+{"id": 6, "title": "Datatyper", "lang": "sv", "tokens": ["Listor", "och", "objekt", "fungerar", "också"], "ratings": [5], "meta": {"author": "lee", "words": 5}}
+{"id": 7, "title": "Types", "lang": "en", "tokens": ["Check", "shows", "how", "the", "types", "change"], "ratings": [5, 5], "meta": {"author": "kim", "words": 6}}
