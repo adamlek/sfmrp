@@ -10,6 +10,35 @@ from sfmrp.pipeline import run
 
 
 class OutputTests(unittest.TestCase):
+    def test_cli_prints_pipeline_results_without_a_write_step(self) -> None:
+        cli = Path(__file__).resolve().parents[1] / "src" / "main.py"
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "documents.jsonl").write_text(
+                '{"lang":"sv","tokens":["Hej"]}\n{"lang":"en","tokens":["Hello","WORLD"]}\n'
+            )
+            config = root / "pipeline.yaml"
+            config.write_text("""\
+input: documents.jsonl
+output: configured.jsonl
+steps:
+  - keep: lang == 'en'
+  - set-var:
+      tokens: "[token.lower() for token in tokens]"
+""")
+            command = [sys.executable, str(cli), str(config)]
+            expected = b'{"lang":"en","tokens":["hello","world"]}\n'
+
+            result = subprocess.run(command, cwd=root, capture_output=True, check=True)
+            self.assertEqual(result.stdout, expected)
+
+            redirected = subprocess.run(
+                [*command, "-o", "explicit.jsonl"], cwd=root, capture_output=True, check=True,
+            )
+            self.assertEqual(redirected.stdout, b"")
+            self.assertEqual((root / "explicit.jsonl").read_bytes(), expected)
+            self.assertFalse((root / "configured.jsonl").exists())
+
     def test_cli_input_supplies_or_overrides_the_pipeline_input(self) -> None:
         cli = Path(__file__).resolve().parents[1] / "src" / "main.py"
         with TemporaryDirectory() as temporary:

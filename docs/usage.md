@@ -15,11 +15,15 @@ When working in the checkout, use `uv run sfmrp` to run the local version.
 
 | Command | Result |
 | --- | --- |
-| `sfmrp pipelines/orders.yaml` | Writes JSONL to standard output unless the configuration specifies `output`. The execution plan goes to standard error. |
+| `sfmrp pipelines/orders.yaml` | Writes JSONL to standard output. The execution plan goes to standard error. |
 | `sfmrp pipelines/orders.yaml -i data/other.jsonl` | Reads the specified JSONL file, overriding the configuration's `input` if present. |
 | `sfmrp pipelines/orders.yaml -o out/orders.jsonl` | Writes to a temporary file and replaces the destination after the pipeline succeeds. |
 | `sfmrp pipelines/orders.yaml --check` | Validates the pipeline against all input records and reports field types, counts, and errors. |
 | `sfmrp pipelines/orders.yaml --check --sample 20` | Checks up to the first 20 records. |
+
+A pipeline without a `write` step prints its final records to standard
+output by default. A pipeline with a `write` step uses its YAML `output`
+path when specified. Use `-o` to choose a file in either case.
 
 `--check` runs the configured expressions and functions, then checks that
 the results can be encoded as JSONL. It reports input errors, the step that
@@ -44,11 +48,11 @@ file do not count as records.
 For smaller random samples, the sampler scans the prefix once and buffers
 up to M records.
 
-Sampling a file writes to standard output by default. Sampling a pipeline uses
-its configured output path if it has one. Use `-o` to choose a destination in
-either case. A pipeline may read more input records than the sample size
-requires in its output. For example, a filter may skip input records and a
-reduction may read the entire input before producing its result.
+Sampling a file writes to standard output by default. Sampling a pipeline
+uses the same destination rules as a regular run. A pipeline may read more
+input records than it emits in the sample. For example, a filter may skip
+input records and a reduction may read the entire input before producing
+its result.
 
 `--check --sample N` reads up to N input records before the pipeline steps.
 The `head` and `head_random` modes apply when writing sampled output.
@@ -59,7 +63,7 @@ The `head` and `head_random` modes apply when writing sampled output.
 | --- | --- |
 | `input` | Path to the input JSONL file. Use `-i` or `--input` to supply or override it. |
 | `steps` | Ordered list of operations. It can be omitted when a top-level `write` supplies the only step. |
-| `output` | Optional path for the output JSONL file. The CLI's `-o` takes precedence. |
+| `output` | Optional path for the output JSONL file when the pipeline has a `write` step. The CLI's `-o` takes precedence. |
 | `functions` | Optional aliases for importable Python callables. |
 | `write` | Optional shortcut for a final field selection or final operations and selection. |
 

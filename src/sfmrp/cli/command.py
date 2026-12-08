@@ -33,7 +33,9 @@ def main() -> None:
         sys.exit(0 if result.ok else 1)
 
     print("\n".join(format_plan(spec)), file=sys.stderr)
-    output = args.output if args.output is not None else spec.output
+    output = args.output
+    if output is None and spec.steps and spec.steps[-1].kind == "write":
+        output = spec.output
     records = run(spec)
     write_output(sampler(records) if sampler is not None else records, output)
 
