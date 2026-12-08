@@ -26,7 +26,7 @@ steps:
 ```
 
 ```sh
-uv run python src/main.py active-readings.yaml
+sfmrp active-readings.yaml
 ```
 
 ```jsonl
@@ -49,7 +49,7 @@ JSONL input.
 Run the orders sample.
 
 ```sh
-uv run python src/main.py pipelines/orders.yaml
+sfmrp pipelines/orders.yaml
 ```
 
 The orders pipeline calculates order totals, keeps qualifying shipped orders,

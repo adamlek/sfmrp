@@ -1,7 +1,7 @@
 import unittest
 
-from config import Step
-from pipeline import run_pipeline
+from sfmrp.config import Step
+from sfmrp.pipeline import run_pipeline
 
 
 def append_value(accumulator: dict[str, list[int]], row: dict[str, int]) -> dict[str, list[int]]:

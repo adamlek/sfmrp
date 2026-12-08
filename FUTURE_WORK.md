@@ -34,6 +34,9 @@ by key.
 
 ### Sample rows
 
+The CLI can already sample a JSONL file or the final output of a pipeline.
+See [Sample records](docs/usage.md#sample-records) for the available modes.
+
 Add a `sample` step that selects from the rows reaching that step. A filter
 before sampling defines the eligible population, and later steps consume
 the selected rows. The existing `--check --sample N` limits validation to a

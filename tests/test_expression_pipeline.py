@@ -2,9 +2,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from check import check_spec
-from config import load_spec
-from pipeline import run
+from sfmrp.check import check_spec
+from sfmrp.config import load_spec
+from sfmrp.pipeline import run
 
 
 class ExpressionPipelineTests(unittest.TestCase):

@@ -9,3 +9,10 @@ dependencies = [
     "pyyaml>=6.0.4",
     "toolz>=1.2.0",
 ]
+
+[project.scripts]
+sfmrp = "sfmrp.cli.command:main"
+
+[build-system]
+requires = ["uv_build>=0.9.18,<0.10"]
+build-backend = "uv_build"

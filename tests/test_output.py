@@ -4,12 +4,34 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from check import check_spec
-from config import load_spec
-from pipeline import run
+from sfmrp.check import check_spec
+from sfmrp.config import load_spec
+from sfmrp.pipeline import run
 
 
 class OutputTests(unittest.TestCase):
+    def test_cli_input_supplies_or_overrides_the_pipeline_input(self) -> None:
+        cli = Path(__file__).resolve().parents[1] / "src" / "main.py"
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            settings = root / "settings"
+            settings.mkdir()
+            config = settings / "pipeline.yaml"
+            (settings / "default.jsonl").write_text('{"label":"configured"}\n')
+            (root / "override.jsonl").write_text('{"label":"override","other":10}\n')
+
+            for flag, yaml_input in (("-i", "input: default.jsonl\n"), ("--input", "")):
+                with self.subTest(flag=flag):
+                    config.write_text(yaml_input + "write: [label]\n")
+                    command = [sys.executable, str(cli), str(config), flag, "override.jsonl"]
+                    result = subprocess.run(command, cwd=root, capture_output=True, check=True)
+                    self.assertEqual(result.stdout, b'{"label":"override"}\n')
+
+                    checked = subprocess.run(
+                        [*command, "--check"], cwd=root, capture_output=True, check=True,
+                    )
+                    self.assertIn(b"Data: override.jsonl  [1 records checked]", checked.stdout)
+
     def test_cli_writes_selected_fields_to_configured_path_or_override(self) -> None:
         cli = Path(__file__).resolve().parents[1] / "src" / "main.py"
         with TemporaryDirectory() as temporary:

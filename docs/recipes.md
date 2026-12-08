@@ -123,7 +123,7 @@ steps:
 ```
 
 ```sh
-uv run python src/main.py totals.yaml
+sfmrp totals.yaml
 ```
 
 ```json
@@ -157,7 +157,7 @@ uses a standard-library function and the library's pairwise product sum.
 input: readings.jsonl
 functions:
   average: statistics.mean
-  sum_products: ops.sum_products
+  sum_products: sfmrp.ops.sum_products
 steps:
   - set-var:
       sample_mean: average(samples)
