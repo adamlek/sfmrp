@@ -10,7 +10,7 @@ from sfmrp.pipeline import run
 
 
 class OutputTests(unittest.TestCase):
-    def test_cli_prints_pipeline_results_without_a_write_step(self) -> None:
+    def test_cli_requires_explicit_output_without_a_write_step(self) -> None:
         cli = Path(__file__).resolve().parents[1] / "src" / "main.py"
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -32,7 +32,8 @@ steps:
             expected = b'{"lang":"en","tokens":["hello","world"]}\n'
 
             result = subprocess.run(command, cwd=root, capture_output=True, check=True)
-            self.assertEqual(result.stdout, expected)
+            self.assertEqual(result.stdout, b"")
+            self.assertEqual(result.stderr, b"")
 
             redirected = subprocess.run(
                 [*command, "-o", "explicit.jsonl"], cwd=root, capture_output=True, check=True,
@@ -55,8 +56,11 @@ steps:
                 with self.subTest(flag=flag):
                     config.write_text(yaml_input + "write: [label]\n")
                     command = [sys.executable, str(cli), str(config), flag, "override.jsonl"]
-                    result = subprocess.run(command, cwd=root, capture_output=True, check=True)
-                    self.assertEqual(result.stdout, b'{"label":"override"}\n')
+                    result = subprocess.run(
+                        [*command, "-o", "result.jsonl"], cwd=root, capture_output=True, check=True,
+                    )
+                    self.assertEqual(result.stdout, b"")
+                    self.assertEqual((root / "result.jsonl").read_bytes(), b'{"label":"override"}\n')
 
                     checked = subprocess.run(
                         [*command, "--check"], cwd=root, capture_output=True, check=True,
@@ -109,7 +113,7 @@ steps:
         - map:
             apply: "[value for value in values if value > 0]"
             into: positives
-        - reduce:
+        - stats:
             into: selected
             accum: []
             update: accum + positives

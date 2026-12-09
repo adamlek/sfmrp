@@ -59,3 +59,10 @@ def text(value: Any, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} must be a non-empty string")
     return value
+
+
+def validate_keys(label: str, options: dict[str, Any], required: set[str], optional: set[str]) -> None:
+    if unknown := options.keys() - (required | optional):
+        raise ValueError(f"unknown {label} keys: {sorted(unknown)}")
+    if missing := required - options.keys():
+        raise ValueError(f"missing {label} keys: {sorted(missing)}")

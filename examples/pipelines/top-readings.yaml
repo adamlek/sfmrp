@@ -1,0 +1,7 @@
+input: ../data/ranked-readings
+
+steps:
+  - sort:
+      by: temperature
+      order: desc
+      take: 3

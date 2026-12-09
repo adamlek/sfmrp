@@ -16,6 +16,7 @@ class SamplingTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.source = self.root / "rows.jsonl"
+        self.output = self.root / "sample.jsonl"
         self.source.write_text("\n".join(json.dumps({"value": n}) for n in range(12)))
         (self.root / "pipeline.yaml").write_text("""\
 input: rows.jsonl
@@ -37,18 +38,20 @@ steps:
         self.source.write_text(' \t\r\n{"value":0}\n{"value":1}\nmalformed\n')
         for input_args in (("rows.jsonl",), ("--input", "rows.jsonl")):
             with self.subTest(input_args=input_args):
-                result = self.cli("--sample", "head", "2", *input_args)
-                self.assertEqual(result.stdout, '{"value":0}\n{"value":1}\n')
+                result = self.cli("--sample", "head", "2", *input_args, "-o", "sample.jsonl")
+                self.assertEqual(self.output.read_text(), '{"value":0}\n{"value":1}\n')
+                self.assertEqual(result.stderr, "")
 
     def test_head_random_stops_before_a_malformed_row(self) -> None:
         self.source.write_text('{"value":0}\n{"value":1}\nmalformed\n')
-        result = self.cli("rows.jsonl", "--sample", "head_random", "2_1")
-        self.assertIn(result.stdout, ('{"value":0}\n', '{"value":1}\n'))
+        result = self.cli("rows.jsonl", "--sample", "head_random", "2_1", "-o", "sample.jsonl")
+        self.assertIn(self.output.read_text(), ('{"value":0}\n', '{"value":1}\n'))
+        self.assertEqual(result.stderr, "")
 
-    def test_head_random_validates_every_record_in_the_prefix(self) -> None:
+    def test_head_random_reports_malformed_rows_and_keeps_sampling(self) -> None:
         self.source.write_text('{"value":0}\n' * 100 + "malformed\n")
-        result = self.cli("rows.jsonl", "--sample", "head_random", "101_1", check=False)
-        self.assertNotEqual(result.returncode, 0)
+        result = self.cli("rows.jsonl", "--sample", "head_random", "101_1", "-o", "sample.jsonl")
+        self.assertEqual(self.output.read_text(), '{"value":0}\n')
         self.assertIn("rows.jsonl:101: invalid JSON", result.stderr)
 
     def test_head_random_streams_when_the_whole_prefix_is_selected(self) -> None:
@@ -69,12 +72,13 @@ steps:
         self.source.write_text("malformed\n")
         for mode, count in (("head", "0"), ("head_random", "10_0")):
             with self.subTest(mode=mode):
-                result = self.cli("rows.jsonl", "--sample", mode, count)
-                self.assertEqual(result.stdout, "")
+                result = self.cli("rows.jsonl", "--sample", mode, count, "-o", "sample.jsonl")
+                self.assertEqual(self.output.read_text(), "")
+                self.assertEqual(result.stderr, "")
 
     def test_head_samples_after_the_final_pipeline_step(self) -> None:
         self.cli("pipeline.yaml", "--sample", "head", "2", "-o", "sample.jsonl")
-        self.assertEqual((self.root / "sample.jsonl").read_text(), '{"scaled":10}\n{"scaled":30}\n')
+        self.assertEqual(self.output.read_text(), '{"scaled":10}\n{"scaled":30}\n')
 
     def test_head_random_selects_unique_rows_from_the_prefix_in_order(self) -> None:
         for source, field, prefix in (
@@ -82,15 +86,15 @@ steps:
             ("pipeline.yaml", "scaled", {10, 30, 50, 70}),
         ):
             with self.subTest(source=source):
-                result = self.cli(source, "--sample", "head_random", "4_2")
-                values = [json.loads(line)[field] for line in result.stdout.splitlines()]
+                self.cli(source, "--sample", "head_random", "4_2", "-o", "sample.jsonl")
+                values = [json.loads(line)[field] for line in self.output.read_text().splitlines()]
                 self.assertEqual(len(values), 2)
                 self.assertTrue(set(values) <= prefix)
                 self.assertLess(values[0], values[1])
 
     def test_head_random_keeps_all_available_rows_when_the_sample_is_larger(self) -> None:
-        result = self.cli("pipeline.yaml", "--sample", "head_random", "8_7")
-        values = [json.loads(line)["scaled"] for line in result.stdout.splitlines()]
+        self.cli("pipeline.yaml", "--sample", "head_random", "8_7", "-o", "sample.jsonl")
+        values = [json.loads(line)["scaled"] for line in self.output.read_text().splitlines()]
         self.assertEqual(values, [10, 30, 50, 70, 90, 110])
 
     def test_invalid_sample_sizes_are_usage_errors(self) -> None:

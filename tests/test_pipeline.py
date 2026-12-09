@@ -12,7 +12,7 @@ def append_value(accumulator: dict[str, list[int]], row: dict[str, int]) -> dict
 class ReduceTests(unittest.TestCase):
     def test_mutating_reducer_starts_from_the_seed_each_time(self) -> None:
         seed = {"values": [0]}
-        step = Step("reduce", append_value, "append_value", target="result", initial=seed)
+        step = Step("stats", append_value, "append_value", target="result", initial=seed)
 
         first = list(run_pipeline([{"value": 1}], (step,)))
         second = list(run_pipeline([{"value": 2}], (step,)))

@@ -1,0 +1,23 @@
+input: ../data/sensors-1m.jsonl
+
+functions:
+  mean: statistics.mean
+  std: statistics.stdev
+
+steps:
+  - filter:
+      where: >-
+        active is True
+        and isinstance(readings, list)
+        and len(readings) > 0
+
+  - reduce:
+      select: [readings]
+      apply: mean
+      into: mean_temperature
+
+  - stats:
+      apply:
+        overall_mean_temperature: mean(mean_temperature)
+        std_temperature: std(mean_temperature)
+        len: len(mean_temperature)

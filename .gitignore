@@ -17,4 +17,7 @@ __pycache__/
 *.egg-info/
 
 /out/
+/examples/out/*
+!/examples/out/orders.jsonl
 .DS_Store
+sensors-1m.jsonl

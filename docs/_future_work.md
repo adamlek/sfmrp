@@ -139,11 +139,11 @@ or a sensor stream show a maximum over the last ten readings. Define
 whether a window follows arrival order or a timestamp, and how to handle
 rows that arrive out of order.
 
-### Keep the top or bottom records
+### Keep the top or bottom records per group
 
-A bounded operation could keep the best or worst `N` records according
-to a score, optionally per key. A heap can bound memory by `N` per group.
-Define tie-breaking in input order so the result is repeatable.
+`sort` with `take` can rank records across the stream. A grouped variant
+could keep the best or worst `N` records per key, such as the top three
+sales for each product. A heap can bound memory by `N` per group.
 
 ### Emit one record per group and spill large aggregations
 

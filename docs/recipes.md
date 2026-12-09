@@ -9,7 +9,9 @@ separately. See the [usage guide](usage.md) for CLI commands and expression synt
 | --- | --- |
 | `map` | Compute and add or replace one or more fields on each row. |
 | `filter` | Keep rows that satisfy a predicate. |
-| `reduce` | Count rows, find a maximum, or calculate a separate total for each key. |
+| `sort` | Order rows by a key or emit the top or bottom N rows. |
+| `reduce` | Combine field values or array elements within each row. |
+| `stats` | Count rows, find a maximum, or calculate a separate total for each key across the stream. |
 | `write` | Choose fields to emit, compute output values, or run final steps before selecting fields. |
 | `functions` | Give an importable Python function a short name to use in expressions. |
 
@@ -69,7 +71,56 @@ This keeps readings 12 and 18 from device `a` in the example input.
     where: "device in {'a', 'c'} and 10 <= reading < 20"
 ```
 
-## Reduce all rows to one result
+## Sort or take the top rows
+
+Use `sort.by` to choose a sort key. This example returns the two highest
+readings in descending order. Equal readings keep their input order.
+
+```yaml
+- sort:
+    by: reading
+    order: desc
+    take: 2
+```
+
+Omit `take` to sort the whole stream. When you need only a few results
+from a large input, `take` limits the number of rows the sort keeps in memory.
+
+## Reduce values within each row
+
+Sum the elements of `samples` and add the total to the current row.
+
+```yaml
+- reduce:
+    select: [samples]
+    apply: sum
+    into: sample_total
+```
+
+## Aggregate one field across rows
+
+Use a field name directly in the expression. This example calculates
+the mean and sample standard deviation of `reading`
+across the rows that reach `stats`. The keys under `apply` name the
+result fields.
+
+```yaml
+input: readings.jsonl
+functions:
+  mean: statistics.mean
+  std: statistics.stdev
+steps:
+  - stats:
+      apply:
+        mean_reading: mean(reading)
+        std_reading: std(reading)
+        count: len(reading)
+```
+
+Each expression sees the values from the rows reaching `stats`.
+Sample standard deviation needs at least two readings.
+
+## Aggregate with an accumulator
 
 `accum` sets the starting value for the reduction. For each row, `update`
 receives the result so far as `accum` and returns its new value.
@@ -80,7 +131,7 @@ When no rows reach the step, it emits the initial accumulator, with
 Count the rows that reach the reduction.
 
 ```yaml
-- reduce:
+- stats:
     into: row_count
     accum: 0
     update: accum + 1
@@ -89,7 +140,7 @@ Count the rows that reach the reduction.
 Find the highest reading. YAML `null` becomes Python `None` in the update.
 
 ```yaml
-- reduce:
+- stats:
     into: highest_reading
     accum: null
     update: reading if accum is None else max(accum, reading)
@@ -105,7 +156,7 @@ Use `finish` to compute the result once after the last update. It receives
 the final `accum`, with built-ins and configured functions available.
 
 ```yaml
-- reduce:
+- stats:
     select: [device]
     accum: "set()"
     update: accum.union([device])
@@ -117,7 +168,7 @@ YAML lists, mappings, numbers, booleans, and null can be used as initial
 values. A string under `accum` is a Python expression evaluated without
 row fields. To seed a literal string, write `accum: "'start'"`.
 
-## Reduce by key
+## Aggregate by key
 
 Use `by` to aggregate separately for each key. The pipeline evaluates the
 key for each row and gives each new key a fresh accumulator. Inside
@@ -132,7 +183,7 @@ input: readings.jsonl
 steps:
   - filter:
       where: active is True
-  - reduce:
+  - stats:
       select: [device, reading]
       into: totals_by_device
       by: device
@@ -141,7 +192,7 @@ steps:
 ```
 
 ```sh
-sfmrp totals.yaml
+sfmrp totals.yaml -o totals.jsonl
 ```
 
 ```json
@@ -151,7 +202,7 @@ sfmrp totals.yaml
 Count readings per device by adding one for each row.
 
 ```yaml
-- reduce:
+- stats:
     into: counts_by_device
     by: device
     accum: 0
@@ -229,7 +280,7 @@ the nested steps.
       - map:
           apply: reading * 2
           into: adjusted
-      - reduce:
+      - stats:
           into: total
           accum: 0
           update: accum + adjusted

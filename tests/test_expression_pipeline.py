@@ -39,7 +39,7 @@ steps:
   - map:
       apply: products(left, right)
       into: score
-  - reduce:
+  - stats:
       into: scores
       by: category.upper()
       accum: {observations: [0]}
@@ -111,7 +111,7 @@ steps:
       into: threshold
   - filter:
       where: threshold > 10
-  - reduce:
+  - stats:
       into: scores
       accum: {}
       update: "accum.update({row['acc']: score}) or accum"
@@ -134,7 +134,7 @@ steps:
   - map:
       apply: "source + 1"
       into: derived
-  - reduce:
+  - stats:
       into: result
       accum: 0
       update: "accum + derived"

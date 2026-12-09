@@ -20,6 +20,12 @@ class Grouping:
 
 
 @dataclass(frozen=True)
+class SortOptions:
+    descending: bool = False
+    take: int | None = None
+
+
+@dataclass(frozen=True)
 class Step:
     kind: str
     func: Callable[..., Any]
@@ -30,6 +36,8 @@ class Step:
     selection: Selection | None = None
     initial_factory: Callable[[], Any] | None = None
     finish: RowExpression | None = None
+    sort: SortOptions = SortOptions()
+    apply_to_field: bool = False
 
 
 @dataclass(frozen=True)
@@ -37,3 +45,10 @@ class Spec:
     datafile: Path
     steps: tuple[Step, ...]
     output: Path | None = None
+
+    def output_path(self, override: Path | None = None) -> Path | None:
+        if override is not None:
+            return override
+        if self.steps and self.steps[-1].kind == "write":
+            return self.output
+        return None

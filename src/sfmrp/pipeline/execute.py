@@ -1,17 +1,22 @@
+from collections import deque
 from collections.abc import Callable
-from copy import deepcopy
 from functools import reduce
-from typing import Any
+from heapq import nlargest, nsmallest
+from pathlib import Path
 
-from sfmrp.config import Grouping, Spec, Step
-from sfmrp.config.model import Selection
-from sfmrp.field_lookup import SelectedFields, select_field
+from sfmrp.config import Spec, Step
 
-from .jsonl import Record, Records, read_jsonl
+from .jsonl import ByteReadHandler, ParseErrorHandler, Records, read_jsonl, report_parse_error
+from .reductions import apply_reduce, apply_stats
+from .selection import select_row
 
 
-def run(spec: Spec) -> Records:
-    return run_pipeline(read_jsonl(spec.datafile), spec.steps)
+def run(
+    spec: Spec, *, output: Path | None = None, on_read: ByteReadHandler | None = None,
+    on_error: ParseErrorHandler = report_parse_error,
+) -> Records:
+    records = read_jsonl(spec.datafile, exclude=spec.output_path(output), on_read=on_read, on_error=on_error)
+    return run_pipeline(records, spec.steps)
 
 
 def run_pipeline(records: Records, steps: tuple[Step, ...]) -> Records:
@@ -28,61 +33,30 @@ def apply_map(records: Records, step: Step) -> Records:
     return ({**record, **step.func(select_row(record, step.selection))} for record in records)
 
 
-def select_row(record: Record, selection: Selection | None) -> Record:
-    if selection is None:
-        return record
-    fields = SelectedFields()
-    for name, field in selection:
-        if isinstance(field, str) and field in record:
-            fields[name] = record[field]
-        else:
-            fields[name] = select_field(record, field)
-    return fields
-
-
 def apply_write(records: Records, step: Step) -> Records:
     return (step.func(record) for record in records)
 
 
-def apply_reduce(records: Records, step: Step) -> Records:
-    if step.grouping is not None:
-        return [{step.target: reduce_by_key(records, step, step.grouping)}]
+def apply_sort(records: Records, step: Step) -> Records:
+    options = step.sort
+    if options.take == 0:
+        deque(records, maxlen=0)
+        return []
 
+    key = step.func
     if step.selection is not None:
-        records = (select_row(record, step.selection) for record in records)
-    result = reduce(step.func, records, _new_accumulator(step))
-    if step.finish is not None:
-        result = step.finish.evaluate(accum=result)
-    return [{step.target: result}]
-
-
-def reduce_by_key(records: Records, step: Step, grouping: Grouping) -> dict[Any, Any]:
-    groups = {}
-    if step.selection is not None:
-        records = (select_row(record, step.selection) for record in records)
-    for record in records:
-        key = grouping.key.evaluate(record)
-        try:
-            accumulator = groups[key]
-        except KeyError:
-            accumulator = _new_accumulator(step)
-        groups[key] = step.func(accumulator, record)
-
-    if step.finish is not None:
-        for key, accumulator in groups.items():
-            groups[key] = step.finish.evaluate(accum=accumulator)
-    return groups
-
-
-def _new_accumulator(step: Step) -> Any:
-    if step.initial_factory is not None:
-        return step.initial_factory()
-    return deepcopy(step.initial)
+        key = lambda record: step.func(select_row(record, step.selection))
+    if options.take is None:
+        return sorted(records, key=key, reverse=options.descending)
+    select_ranked = nlargest if options.descending else nsmallest
+    return select_ranked(options.take, records, key=key)
 
 
 STEP_FUNCTIONS: dict[str, Callable[[Records, Step], Records]] = {
     "filter": apply_filter,
     "map": apply_map,
     "reduce": apply_reduce,
+    "stats": apply_stats,
+    "sort": apply_sort,
     "write": apply_write,
 }

@@ -72,10 +72,13 @@ class NestedLookupTests(unittest.TestCase):
             {"data": {"coolKey": 2, "cool_key": 7}},
         ])
         cli = Path(__file__).resolve().parents[1] / "src" / "main.py"
+        output = self.config.with_name("result.jsonl")
         result = subprocess.run(
-            [sys.executable, str(cli), str(self.config)], capture_output=True, text=True, check=True,
+            [sys.executable, str(cli), str(self.config), "-o", str(output)],
+            capture_output=True, text=True, check=True,
         )
-        self.assertEqual(result.stdout, '{"result":5}\n{"result":7}\n')
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(output.read_text(), '{"result":5}\n{"result":7}\n')
 
     def test_check_reports_ambiguity_and_run_chooses_a_deterministic_path(self) -> None:
         spec = self.load("""\
@@ -146,7 +149,7 @@ class NestedLookupTests(unittest.TestCase):
         spec = self.load("""\
   - filter:
       where: active
-  - reduce:
+  - stats:
       select: {group: details.group, value: details.value}
       by: group
       accum: {}

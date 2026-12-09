@@ -1,0 +1,6 @@
+input: ../data/ranked-readings
+
+steps:
+  - sort:
+      by: temperature
+      order: asc

@@ -14,7 +14,7 @@ steps:
   - filter:
       where: total > 15
 
-  - reduce:
+  - stats:
       into: revenue_by_customer
       by: customer
       accum: 0

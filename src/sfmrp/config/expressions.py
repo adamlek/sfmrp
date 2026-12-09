@@ -1,3 +1,4 @@
+import builtins
 from typing import Any
 
 from sfmrp.ops import Operation, compile_expression
@@ -6,6 +7,13 @@ from .model import RowExpression
 from .yaml_values import Pairs, mapping, text
 
 type Functions = dict[str, Operation]
+
+
+def parse_named_function(source: str, label: str, functions: Functions) -> RowExpression:
+    operation = functions.get(source, vars(builtins).get(source))
+    if not callable(operation):
+        raise ValueError(f"{label} expects a built-in or configured function name, got {source!r}")
+    return RowExpression(source, operation)
 
 
 def parse_row_expression(value: Any, label: str, functions: Functions) -> RowExpression:

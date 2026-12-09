@@ -18,7 +18,8 @@ you trust.
 
 The runner binds a step's selected fields once per row. All expressions
 in a multi-field map read those same inputs, and the runner merges the
-results into the row. A reduction can evaluate an initial expression for
+results into the row. A row reduction also adds its result to the original
+row. A `stats` step can evaluate an initial expression for
 each new accumulator and a finish expression once the update loop ends.
 
 ## Execution and validation
@@ -31,6 +32,22 @@ replaces the destination only after writing succeeds.
 
 The CLI reads the `--check` flag before parsing `--sample` because
 validation takes one sample argument and output sampling takes two.
+
+### Parallel execution
+
+The main process reads raw line batches in file order. Each worker
+compiles the same configuration snapshot once and applies the leading
+filters, maps, row reductions, and any final write projection that follows
+them directly.
+The runner limits queued batches and consumes results in input order.
+The input byte limit is checked after adding a line, so a single long
+line can exceed it.
+
+If workers reach the end of the pipeline, they encode complete JSONL
+batches for the writer. If a `sort` or `stats` step follows, they return
+records for the main process to continue. Parse diagnostics keep physical
+line numbers, and a worker failure aborts the run. The writer only
+replaces an output file after the entire run succeeds.
 
 ## Random sampling
 

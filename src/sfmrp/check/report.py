@@ -14,6 +14,7 @@ class CheckResult:
     reports: tuple[StepReport, ...]
     sampled: bool = False
     error: str | None = None
+    parse_error_count: int = 0
 
     @property
     def ok(self) -> bool:
@@ -46,6 +47,9 @@ def format_report(spec: Spec, result: CheckResult) -> Iterator[str]:
         yield from (f"     {line}" for line in report.changes)
         if report.note:
             yield f"     note: {report.note}"
+    if result.parse_error_count:
+        yield ""
+        yield f"Malformed input rows: {result.parse_error_count}"
     if result.ok:
         yield ""
         yield f"Output: {format_schema(result.output_schema)}"

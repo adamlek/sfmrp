@@ -1,11 +1,27 @@
 import ast
 import builtins
 import operator
+from collections.abc import Iterator
+from symtable import SymbolTable, symtable
 from typing import Any
 
 from sfmrp.field_lookup import lookup_name
 
 from .operators import Operation, match_operator_call
+
+
+def referenced_fields(source: str, functions: dict[str, Operation]) -> tuple[str, ...]:
+    scope = symtable(source, "<pipeline expression>", "eval")
+    known = {*vars(builtins), *functions}
+    return tuple(dict.fromkeys(name for name in _global_references(scope) if name not in known))
+
+
+def _global_references(scope: SymbolTable) -> Iterator[str]:
+    for symbol in scope.get_symbols():
+        if symbol.is_referenced() and symbol.is_global() and not symbol.is_local():
+            yield symbol.get_name()
+    for child in scope.get_children():
+        yield from _global_references(child)
 
 
 def compile_context_expression(source: str, functions: dict[str, Operation]) -> Operation:

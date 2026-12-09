@@ -10,6 +10,8 @@ from sfmrp.sampling import head, head_random
 
 type Sampler = Callable[[Records], Records]
 
+_DEFAULT_BATCH_SIZE = 256
+
 
 def parse_cli() -> tuple[argparse.ArgumentParser, argparse.Namespace, Sampler | None]:
     check_parser = argparse.ArgumentParser(add_help=False)
@@ -25,15 +27,15 @@ def parse_cli() -> tuple[argparse.ArgumentParser, argparse.Namespace, Sampler | 
 
 
 def make_parser(check_mode: bool) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run a YAML pipeline or sample a JSONL file.")
-    parser.add_argument("input", type=Path, nargs="?", help="pipeline YAML file or JSONL file to sample")
+    parser = argparse.ArgumentParser(description="Run a YAML pipeline or read JSONL input.")
+    parser.add_argument("input", type=Path, nargs="?", help="pipeline YAML file, JSONL file, or folder")
     parser.add_argument(
         "-i",
         "--input",
         dest="input_override",
         type=Path,
         metavar="PATH",
-        help="read from this JSONL file, overriding the YAML input path",
+        help="read JSONL from this file or folder, overriding the YAML input path",
     )
     parser.add_argument(
         "-o",
@@ -47,12 +49,24 @@ def make_parser(check_mode: bool) -> argparse.ArgumentParser:
         action="store_true",
         help="validate the pipeline against the input without writing output",
     )
+    parser.add_argument(
+        "--jobs", type=parse_positive_count, default=1, metavar="N",
+        help="use N processes for JSONL parsing and leading row steps (default: 1)",
+    )
+    parser.add_argument(
+        "--batch-size", type=parse_positive_count, default=_DEFAULT_BATCH_SIZE, metavar="N",
+        help=f"maximum lines per parallel batch (default: {_DEFAULT_BATCH_SIZE})",
+    )
     if check_mode:
         parser.add_argument(
             "--sample", type=parse_count, metavar="N",
             help="validate only the first N input records",
         )
     else:
+        parser.add_argument(
+            "-q", "--quiet", action="store_true",
+            help="hide the progress bar",
+        )
         parser.add_argument(
             "--sample", nargs=2, metavar=("MODE", "SIZE"),
             help="use 'head N' or 'head_random N_M'; with --check, use N to limit input",
@@ -64,6 +78,13 @@ def parse_count(value: str) -> int:
     count = int(value)
     if not 0 <= count <= sys.maxsize:
         raise ValueError(f"expected a record count between 0 and {sys.maxsize}")
+    return count
+
+
+def parse_positive_count(value: str) -> int:
+    count = int(value)
+    if not 1 <= count <= sys.maxsize:
+        raise argparse.ArgumentTypeError(f"expected a count between 1 and {sys.maxsize}")
     return count
 
 

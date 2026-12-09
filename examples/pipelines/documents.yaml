@@ -1,11 +1,11 @@
 input: ../data/documents.jsonl
-output: ../data/vocabulary.jsonl
+output: ../out/vocabulary.jsonl
 
 steps:
   - filter:
       where: lang == 'en'
 
-  - reduce:
+  - stats:
       into: vocabulary
       accum: "set()"
       update: "accum.union(token.lower() for token in tokens)"
