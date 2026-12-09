@@ -20,10 +20,8 @@ relative to the YAML file, and `steps` run in the listed order.
 input: readings.jsonl
 steps:
   - filter:
-      select: [active]
       where: active is True
   - map:
-      select: [reading]
       apply: reading * 2
       into: doubled_reading
 ```
@@ -45,14 +43,15 @@ JSONL input.
 
 | Pipeline | What it demonstrates |
 | --- | --- |
-| [Orders](../pipelines/orders.yaml) | A per-order total, a filter for qualifying shipments, and revenue grouped by customer. |
+| [Orders](../pipelines/orders.yaml) | Keep shipped orders, calculate their totals, and sum qualifying revenue by customer. |
 | [Documents](../pipelines/documents.yaml) | Keep English documents, lowercase their tokens, and write a sorted vocabulary to `data/vocabulary.jsonl`. |
-| [Sensors](../pipelines/sensors.yaml) | Keep active sensors, find the peak reading for each, and return the sensor with the highest peak. |
+| [Sensors](../pipelines/sensors.yaml) | Find the warmest active sensor with readings. |
+| [Nested](../pipelines/nested.yaml) | Keep ready reports with measurements, average their temperatures, and write selected fields using path and automatic key lookup. |
 
-In a reduction, `accum` is the accumulator, the result built up so far.
-For orders, each customer's accumulator starts at zero and grows with
-each qualifying order. For documents, it holds the unique tokens seen
-so far. For sensors, it holds the warmest sensor seen so far.
+In a reduction, the `accum` key sets the starting value. The `accum`
+variable then holds the result built up so far. For orders, it starts at
+zero for each customer. For documents, it starts as an empty set of
+tokens. For sensors, it starts as `null` until a sensor qualifies.
 
 Run the orders sample.
 
@@ -60,8 +59,8 @@ Run the orders sample.
 sfmrp pipelines/orders.yaml
 ```
 
-The orders pipeline calculates order totals, keeps qualifying shipped orders,
-and sums their revenue by customer.
+The orders pipeline filters for shipped orders, calculates their totals,
+and sums totals above 15 by customer.
 
 ```json
 {"revenue_by_customer":{"alice":34.99,"bob":120.0,"carol":65.97}}

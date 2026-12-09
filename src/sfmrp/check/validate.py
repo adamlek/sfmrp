@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from itertools import islice
 
 from sfmrp.config import Spec, Step
+from sfmrp.field_lookup import check_field_lookups
 from sfmrp.pipeline.execute import STEP_FUNCTIONS
 from sfmrp.pipeline.jsonl import Record, Records, encode_jsonl_record, read_jsonl
 
@@ -16,7 +17,8 @@ def check_spec(spec: Spec, sample_size: int | None = None) -> CheckResult:
     records = _checked_input(spec, sample_size, stats[0])
     for position, step in enumerate(spec.steps, 1):
         records = _checked_step(records, step, position, stats[position])
-    failure = _validate_output(records)
+    with check_field_lookups():
+        failure = _validate_output(records)
     error = str(failure) if failure is not None and failure.position is None else None
     return CheckResult(
         stats[0].count, stats[0].schema(), stats[-1].schema(),

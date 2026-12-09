@@ -49,7 +49,7 @@ before writing a result file.
 | Type or name | Definition |
 | --- | --- |
 | `Expr` | A YAML string containing a Python expression. Quote values such as `"True"` or `"1"` so YAML supplies a string. |
-| `Selection` | A list of input field names or a mapping of expression names to input field names. |
+| `Selection` | A list of field names or a mapping of expression names to field selectors. |
 | `row` | The current row's fields, or the selected bindings if the step has `select`. Use dictionary access for field names with spaces or name collisions. |
 | `accum` | Reduction state in `update` and `finish`. In a grouped reduction it belongs to the current group. |
 
@@ -61,12 +61,33 @@ configurations and functions you trust.
 
 `filter`, `map`, and `reduce` accept `select`. Omitting it makes all row
 fields available. A list such as `[reading, samples]` binds fields under
-their existing names. A mapping such as `{label: "display name"}` makes
-the field available as `label`. An empty list binds no fields.
+their existing names. A mapping gives each selected value a name in the
+expression. An empty list binds no fields.
 
 Every selected field must exist on each row processed by the step.
 Binding names must be distinct Python identifiers that avoid built-ins,
 configured functions, and reserved names such as `row`.
+
+### Nested fields
+
+| Selector | Behavior |
+| --- | --- |
+| `select: [cool_key]` or `select: {label: cool_key}` | Use a matching top-level key if present. Otherwise, search nested objects and arrays for the exact key, then for a similar name. Without `select`, a bare `cool_key` expression uses the same lookup. |
+| `select: {cool_key: 0.1.2.3.cool_key}` | Walk the path from the current row. A numeric segment is a zero-based list index when the current value is a list and a string key when it is an object. A literal top-level key with the same spelling takes precedence. |
+| `select: {cool_key: [data, 0, "cool.key"]}` | Walk explicit path segments. Use this form when a key contains a dot or when a literal top-level key would shadow the dotted path. |
+
+For duplicate exact keys, a normal run chooses the shallowest match.
+For fuzzy matches, it ignores case and separators and chooses the highest
+similarity score first. Remaining ties use the shortest path, then path
+order by key name or array index.
+`--check` reports ambiguous exact matches and fuzzy scores within 0.05 of
+the best score so you can choose a path explicitly.
+
+Fuzzy lookup requires a similarity score of at least 0.75. If the
+requested field or path cannot be resolved, the step reports an error.
+A matched JSON `null` is a valid value. Within an explicit `select`
+scope, expressions use the bound names and can access their contents
+through normal Python indexing.
 
 ## `filter`
 
@@ -143,13 +164,13 @@ A single expression requires `into`. A named `apply` mapping rejects
 **Signature**
 
 ```text
-reduce(initial: YamlValue | Expr, update: Expr, into: FieldName,
+reduce(accum: YamlValue | Expr, update: Expr, into: FieldName,
        select?: Selection, by?: Expr, finish?: Expr) -> stream[Record]
 ```
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `initial` | YAML value or expression | Yes | Starting value for each accumulator. Strings are Python expressions evaluated with built-ins and configured functions. To seed a literal string, use a Python string expression such as `"'start'"`. |
+| `accum` | YAML value or expression | Yes | Starting value for each accumulator. Strings are Python expressions evaluated with built-ins and configured functions. To seed a literal string, use a Python string expression such as `"'start'"`. |
 | `update` | Expression | Yes | Computes the next value of `accum` from its current value and the current row. |
 | `into` | Field name | Yes | Field that receives the reduction result. |
 | `select` | Selection | No | Row bindings available to `by` and `update`. |
@@ -162,7 +183,8 @@ Emits one record under `into`. With `by`, the result is a mapping of
 group keys to values. Use keys that can be encoded as JSON object keys
 when writing the result. Empty ungrouped input emits the starting value
 after any `finish` expression. Empty grouped input emits an empty mapping.
-Neither `initial` expressions nor `finish` can read row fields.
+The expression that initializes `accum` and the `finish` expression have
+no row fields in scope.
 
 **Errors**
 
@@ -176,7 +198,7 @@ the output.
 - reduce:
     select: [device, reading]
     by: device
-    initial: 0
+    accum: 0
     update: accum + reading
     finish: round(accum, 2)
     into: total_by_device
@@ -204,6 +226,9 @@ Emits one record per row reaching the field selection. Output records
 contain only the requested fields. Computed fields read the same input
 row. The CLI writes to `--output`, then falls back to the YAML `output`
 path or standard output.
+
+Field names in the shorthand form use the same automatic and dotted-path
+lookup as `select`. Use a `fields` mapping to choose a different output name.
 
 **Errors**
 

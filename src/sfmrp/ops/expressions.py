@@ -3,6 +3,8 @@ import builtins
 import operator
 from typing import Any
 
+from sfmrp.field_lookup import lookup_name
+
 from .operators import Operation, match_operator_call
 
 
@@ -31,9 +33,8 @@ def compile_expression(
             def evaluate_native(row: dict[str, Any]) -> Any:
                 try:
                     values = get_operands(row)
-                except KeyError as exc:
-                    name = exc.args[0]
-                    raise NameError(f"name {name!r} is not defined", name=name) from None
+                except KeyError:
+                    return operation(*(lookup_name(row, name) for name in operands))
                 return operation(values) if len(operands) == 1 else operation(*values)
 
             if reducer:
@@ -54,4 +55,7 @@ class _ExpressionScope(dict[str, Any]):
     def __missing__(self, name: str) -> Any:
         if name in vars(builtins):
             return vars(builtins)[name]
-        return self.row[name]
+        try:
+            return self.row[name]
+        except KeyError:
+            return lookup_name(self.row, name)

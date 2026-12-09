@@ -3,7 +3,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-type Selection = tuple[tuple[str, str], ...]
+from sfmrp.field_lookup import FieldSelector
+
+type Selection = tuple[tuple[str, FieldSelector], ...]
 
 
 @dataclass(frozen=True)

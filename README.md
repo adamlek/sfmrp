@@ -23,11 +23,13 @@ Add `--check` to see which fields and how many records pass through each step.
 
 ## Regarding the semantic bleaching, or meaning dilution, of the word **simple** 
 
-As the name suggests, this is intended to be **SIMPLE**. However, the reality often (100% in 75-95% of cases) deviates from this ideal. The reality may infact result in a shift of what "simple" refers to, how is this possible you may ask... Well, many things are said to be "simple", but very few of them are, in reality, simple. I would say that "simple", for software, is a word drained and left empty of meaning from the continous abusive use. Therefore, let me clarify what the present meaning of of "simple" may be:
-* "lazy" (good case) 
+As the name suggests, this is intended to be **SIMPLE**. However, the reality often (100% in 75-95% of cases) deviates from this ideal. The reality may in-fact result in a shift of what metaphysical state "simple" refers to, how is this possible you may ask... Well, many things are said to be "simple", but very few of them are **actually** simple. I would say that "simple", for software, is a word drained and left empty of meaning from the continous abusive use. Therefore, let me clarify what the present meaning of "simple" may become, evade, or graze in this repository:
+* "lazy" (good case)
 * "cool" (good case)
-* "simple" (pretty good case)
+* "simple" (circular, pretty good case)
 * "cool but useless" (pretty good case)
+* "useful" (pretty good case)
+* "devious" (somewhat bad case)
 * "derivative" (bad case)
 * "complicated" (the worst possible case, this is the main battleground...). 
 
@@ -42,8 +44,7 @@ LLMs for coding is used liberally, but they are bounded and contained by a varie
 
 # What do I use this for?
 
-I work a lot with json and jsonl files, and often I need to create new version with either some filtering, reduction or mapping. So this is a quick way for me to pass a jsonl file through these operations to get a new version. 
-
+I work a lot with different json and jsonl files, or jsonl-files which are updated continously and we want to grab a new view of them. I have noticed it is somewhat cumbersome and awkward to keep maintaining some code for my specific files (and it gets wierd when the file structure is updated). So this is just a generic way to apply some sequence of filtering, mapping, and/or reduction to the files.
 
 
 # Quick start

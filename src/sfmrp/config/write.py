@@ -1,6 +1,8 @@
 from collections.abc import Callable
 from typing import Any
 
+from sfmrp.field_lookup import select_field
+
 from .expressions import parse_field_expressions
 from .model import Step
 from .steps import parse_expression_step
@@ -31,4 +33,4 @@ def _write_projection(fields: Any, functions: dict[str, Callable[..., Any]]) -> 
     names = tuple(text(name, "write field") for name in names)
     if len(set(names)) != len(names):
         raise ValueError("write fields must be unique")
-    return Step("write", lambda row: {name: row[name] for name in names}, ", ".join(map(repr, names)))
+    return Step("write", lambda row: {name: select_field(row, name) for name in names}, ", ".join(map(repr, names)))

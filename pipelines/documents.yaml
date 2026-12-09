@@ -5,14 +5,10 @@ steps:
   - filter:
       where: lang == 'en'
 
-  - map:
-      apply: "[token.lower() for token in tokens]"
-      into: tokens
-
   - reduce:
       into: vocabulary
-      initial: "set()"
-      update: accum.union(tokens)
+      accum: "set()"
+      update: "accum.union(token.lower() for token in tokens)"
       finish: sorted(accum)
 
   - write: vocabulary

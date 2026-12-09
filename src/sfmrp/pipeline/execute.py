@@ -5,6 +5,7 @@ from typing import Any
 
 from sfmrp.config import Grouping, Spec, Step
 from sfmrp.config.model import Selection
+from sfmrp.field_lookup import SelectedFields, select_field
 
 from .jsonl import Record, Records, read_jsonl
 
@@ -30,7 +31,13 @@ def apply_map(records: Records, step: Step) -> Records:
 def select_row(record: Record, selection: Selection | None) -> Record:
     if selection is None:
         return record
-    return {name: record[field] for name, field in selection}
+    fields = SelectedFields()
+    for name, field in selection:
+        if isinstance(field, str) and field in record:
+            fields[name] = record[field]
+        else:
+            fields[name] = select_field(record, field)
+    return fields
 
 
 def apply_write(records: Records, step: Step) -> Records:

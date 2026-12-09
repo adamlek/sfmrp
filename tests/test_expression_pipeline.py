@@ -42,7 +42,7 @@ steps:
   - reduce:
       into: scores
       by: category.upper()
-      initial: {observations: [0]}
+      accum: {observations: [0]}
       update: "accum['observations'].append(score * 2) or accum"
 """)
             spec = load_spec(config)
@@ -113,7 +113,7 @@ steps:
       where: threshold > 10
   - reduce:
       into: scores
-      initial: {}
+      accum: {}
       update: "accum.update({row['acc']: score}) or accum"
 """)
             spec = load_spec(config)
@@ -136,7 +136,7 @@ steps:
       into: derived
   - reduce:
       into: result
-      initial: 0
+      accum: 0
       update: "accum + derived"
 """)
             spec = load_spec(config)

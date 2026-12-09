@@ -71,8 +71,8 @@ This keeps readings 12 and 18 from device `a` in the example input.
 
 ## Reduce all rows to one result
 
-`reduce` starts with a fresh accumulator from `initial`. For each row,
-`update` receives the result so far as `accum` and returns its new value.
+`accum` sets the starting value for the reduction. For each row, `update`
+receives the result so far as `accum` and returns its new value.
 The step emits one record under the field named by `into`.
 When no rows reach the step, it emits the initial accumulator, with
 `finish` applied if supplied. Later steps receive the result record.
@@ -82,7 +82,7 @@ Count the rows that reach the reduction.
 ```yaml
 - reduce:
     into: row_count
-    initial: 0
+    accum: 0
     update: accum + 1
 ```
 
@@ -91,7 +91,7 @@ Find the highest reading. YAML `null` becomes Python `None` in the update.
 ```yaml
 - reduce:
     into: highest_reading
-    initial: null
+    accum: null
     update: reading if accum is None else max(accum, reading)
 - map:
     apply: highest_reading is not None and highest_reading >= 15
@@ -107,15 +107,15 @@ the final `accum`, with built-ins and configured functions available.
 ```yaml
 - reduce:
     select: [device]
-    initial: "set()"
+    accum: "set()"
     update: accum.union([device])
     finish: sorted(accum)
     into: devices
 ```
 
 YAML lists, mappings, numbers, booleans, and null can be used as initial
-values. A string under `initial` is a Python expression evaluated without
-row fields. To seed a literal string, write `initial: "'start'"`.
+values. A string under `accum` is a Python expression evaluated without
+row fields. To seed a literal string, write `accum: "'start'"`.
 
 ## Reduce by key
 
@@ -136,7 +136,7 @@ steps:
       select: [device, reading]
       into: totals_by_device
       by: device
-      initial: 0
+      accum: 0
       update: accum + reading
 ```
 
@@ -154,7 +154,7 @@ Count readings per device by adding one for each row.
 - reduce:
     into: counts_by_device
     by: device
-    initial: 0
+    accum: 0
     update: accum + 1
 ```
 
@@ -231,7 +231,7 @@ the nested steps.
           into: adjusted
       - reduce:
           into: total
-          initial: 0
+          accum: 0
           update: accum + adjusted
     fields: [total]
 ```

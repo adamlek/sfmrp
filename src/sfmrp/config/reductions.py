@@ -3,14 +3,15 @@ from typing import Any
 from sfmrp.ops import compile_expression
 from sfmrp.ops.expressions import compile_context_expression
 
-from .expressions import Functions, parse_row_expression, parse_selection
+from .expressions import Functions, parse_row_expression
 from .model import Grouping, RowExpression, Step
+from .selection import parse_selection
 from .yaml_values import mapping, text, to_plain
 
 
 def parse_reduction(fields: Any, functions: Functions) -> Step:
     options = mapping(fields, "reduce")
-    required = {"into", "initial", "update"}
+    required = {"into", "accum", "update"}
     optional = {"select", "by", "finish"}
     if unknown := options.keys() - (required | optional):
         raise ValueError(f"unknown reduce keys: {sorted(unknown)}")
@@ -26,16 +27,16 @@ def parse_reduction(fields: Any, functions: Functions) -> Step:
 
     target = text(options["into"], "reduce output field")
     source = text(options["update"], "reduce update expression").strip()
-    initial = to_plain(options["initial"])
+    starting_value = to_plain(options["accum"])
     finish = _parse_finish(options, functions)
     initial_factory = None
-    if isinstance(initial, str):
-        initial = text(initial, "reduce initial expression").strip()
-        initial_factory = compile_context_expression(initial, functions)
+    if isinstance(starting_value, str):
+        starting_value = text(starting_value, "reduce accum expression").strip()
+        initial_factory = compile_context_expression(starting_value, functions)
 
     return Step(
         "reduce", compile_expression(source, functions, reducer=True), source,
-        target=target, initial=initial, grouping=grouping, selection=selection,
+        target=target, initial=starting_value, grouping=grouping, selection=selection,
         initial_factory=initial_factory, finish=finish,
     )
 

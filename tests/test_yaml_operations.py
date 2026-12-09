@@ -50,7 +50,7 @@ class YamlOperationTests(unittest.TestCase):
         spec = self.load("""\
   - reduce:
       select: [tokens]
-      initial: "set()"
+      accum: "set()"
       update: "accum.union(tokens)"
       finish: "[token.upper() for token in sorted(accum)]"
       into: vocabulary
@@ -58,7 +58,9 @@ class YamlOperationTests(unittest.TestCase):
         self.assertEqual(list(run(spec)), [{"vocabulary": ["A", "B", "C"]}])
         self.assertEqual(list(run(spec)), [{"vocabulary": ["A", "B", "C"]}])
         self.assertTrue(check_spec(spec).ok)
-        self.assertIn("finish=", "\n".join(format_plan(spec)))
+        plan = "\n".join(format_plan(spec))
+        self.assertIn("accum=`set()`", plan)
+        self.assertIn("finish=", plan)
         self.data.write_text("")
         self.assertEqual(list(run(spec)), [{"vocabulary": []}])
 
@@ -69,7 +71,7 @@ class YamlOperationTests(unittest.TestCase):
         group: category
         value: score
       by: group
-      initial: "list()"
+      accum: "list()"
       update: "accum.append(value) or accum"
       finish: "sum(accum) / len(accum)"
       into: averages
@@ -86,7 +88,7 @@ class YamlOperationTests(unittest.TestCase):
     def test_reduction_evaluates_string_seed_without_optional_keys(self) -> None:
         spec = self.load("""\
   - reduce:
-      initial: "'start'"
+      accum: "'start'"
       update: accum
       into: result
 """)
@@ -96,7 +98,8 @@ class YamlOperationTests(unittest.TestCase):
         for step, keyword in (
             ("  - keep: active\n", "keep"),
             ("  - set-var: {amount: '1'}\n", "set-var"),
-            ("  - reduce: {by: name, value: score, initial: 0, update: accum, into: result}\n", "value"),
+            ("  - reduce: {by: name, value: score, accum: 0, update: accum, into: result}\n", "value"),
+            ("  - reduce: {initial: 0, update: accum, into: result}\n", "initial"),
         ):
             with self.subTest(keyword=keyword), self.assertRaisesRegex(ValueError, keyword):
                 self.load(step)
@@ -106,7 +109,7 @@ class YamlOperationTests(unittest.TestCase):
             with self.subTest(update=update, finish=finish):
                 spec = self.load(f"""\
   - reduce:
-      initial: 0
+      accum: 0
       update: {update}
       finish: {finish}
       into: result
@@ -117,7 +120,7 @@ class YamlOperationTests(unittest.TestCase):
     def test_accum_refers_to_the_reduction_state_when_a_row_has_that_field(self) -> None:
         spec = self.load("""\
   - reduce:
-      initial: 0
+      accum: 0
       update: accum + value
       into: result
 """, [{"value": 3, "accum": 100}, {"value": 2, "accum": 200}])

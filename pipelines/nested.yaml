@@ -1,0 +1,23 @@
+input: ../data/nested.jsonl
+
+functions:
+  mean: statistics.mean
+
+steps:
+  - filter:
+      where: >-
+        status == "ready"
+        and isinstance(measurements, list)
+        and len(measurements) > 0
+
+  - map:
+      select:
+        sensor: device.id
+        first_sample: measurements.0.temperature
+        measurements: measurements
+      apply:
+        device_id: sensor
+        first_temperature: first_sample
+        mean_temperature: "mean(sample['temperature'] for sample in measurements)"
+
+  - write: [device_id, first_temperature, peak_temperature, mean_temperature]

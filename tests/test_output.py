@@ -111,7 +111,7 @@ steps:
             into: positives
         - reduce:
             into: selected
-            initial: []
+            accum: []
             update: accum + positives
       fields:
         total: sum(selected)

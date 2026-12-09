@@ -4,17 +4,18 @@ functions:
   sum_products: sfmrp.ops.sum_products
 
 steps:
+  - filter:
+      where: shipped is True
+
   - map:
       apply: round(sum_products(quantities, prices), 2)
       into: total
 
   - filter:
-      select: [shipped, total]
-      where: shipped is True and total > 15
+      where: total > 15
 
   - reduce:
-      select: [customer, total]
       into: revenue_by_customer
       by: customer
-      initial: 0
+      accum: 0
       update: round(accum + total, 2)

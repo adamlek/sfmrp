@@ -1,0 +1,4 @@
+{"device":{"id":"s-01","site":"roof"},"processing":{"status":"ready"},"measurements":[{"temperature":18.4},{"temperature":21.1}],"summary":{"peakTemperature":21.1}}
+{"device":{"id":"s-02","site":"lab"},"metadata":{"review":{"status":"ready"}},"measurements":[{"temperature":22.6},{"temperature":24.2}],"report":{"summary":{"peak-temperature":24.2}}}
+{"device":{"id":"s-03","site":"warehouse"},"processing":{"status":"pending"}}
+{"device":{"id":"s-04","site":"office"},"processing":{"status":"ready"},"measurements":[{"temperature":19.2},{"temperature":20.3}],"summary":{"peak_temperature":20.3}}

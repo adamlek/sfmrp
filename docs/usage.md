@@ -78,15 +78,15 @@ built-ins, function aliases, or context names. Built-ins like `len` and `round`
 are available directly. Use YAML quotes when an expression could be parsed
 as another YAML type, such as `"1"` for a constant expression.
 
-`filter`, `map`, and `reduce` accept an optional `select`. A list binds fields
-under their existing names. A mapping binds names to input fields, for example
-`select: {label: "display name"}`. Within the step, both bare field names and
-`row` refer to the selected bindings. Each selected field must exist on each
-row that reaches the step. With `select` omitted, expressions can use the
-whole row. Selection defines expression inputs. Filters and maps still
-pass through the original fields unless a map replaces one.
+`filter`, `map`, and `reduce` accept an optional `select`. Lists bind fields
+by name and mappings can bind names to paths, for example
+`select: {first_sample: samples.0}`. A bare field name looks for a top-level
+key, then an exact nested key, then a similar key. Selection
+defines expression inputs. Filters and maps still pass through the
+original fields unless a map replaces one.
 
-See the [pipeline API reference](api_ref.md) for step signatures and arguments.
+See the [pipeline API reference](api_ref.md#nested-fields) for exact and fuzzy
+lookup, path syntax, and ambiguity handling.
 
 ## Run from Python
 

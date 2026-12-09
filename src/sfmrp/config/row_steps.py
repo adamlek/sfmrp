@@ -1,7 +1,8 @@
 from typing import Any
 
-from .expressions import Functions, parse_field_expressions, parse_row_expression, parse_selection
+from .expressions import Functions, parse_field_expressions, parse_row_expression
 from .model import Step
+from .selection import parse_selection
 from .yaml_values import Pairs, mapping, text
 
 
