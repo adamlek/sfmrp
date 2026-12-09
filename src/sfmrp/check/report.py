@@ -60,17 +60,11 @@ def format_counts(records_in: int, records_out: int) -> str:
 
 
 def summarize(step: Step, after: Schema | None) -> str:
+    summary = format_step(step)
     if step.target is None:
-        return format_step(step)
+        return summary
     output = format_types(after.get(step.target, frozenset())) if after is not None else "?"
-    if step.grouping is not None:
-        return f"{format_step(step)} -> {output}"
-
-    inputs = [f"`{step.source}`"]
-    if step.kind == "reduce":
-        inputs.insert(0, f"acc: {type_name(step.initial)}")
-    condition = f" when `{step.when.source}`" if step.when else ""
-    return f"{step.kind} ({', '.join(inputs)}) -> {step.target}: {output}{condition}"
+    return f"{summary} -> {output}"
 
 
 def side_changes(before: Schema, after: Schema, target: str | None) -> tuple[str, ...]:

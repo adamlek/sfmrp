@@ -20,7 +20,8 @@ class SamplingTests(unittest.TestCase):
         (self.root / "pipeline.yaml").write_text("""\
 input: rows.jsonl
 steps:
-  - keep: value % 2 == 1
+  - filter:
+      where: value % 2 == 1
   - write:
       fields:
         scaled: value * 10

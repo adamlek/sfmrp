@@ -22,9 +22,11 @@ class OutputTests(unittest.TestCase):
 input: documents.jsonl
 output: configured.jsonl
 steps:
-  - keep: lang == 'en'
-  - set-var:
-      tokens: "[token.lower() for token in tokens]"
+  - filter:
+      where: lang == 'en'
+  - map:
+      apply: "[token.lower() for token in tokens]"
+      into: tokens
 """)
             command = [sys.executable, str(cli), str(config)]
             expected = b'{"lang":"en","tokens":["hello","world"]}\n'
@@ -102,13 +104,15 @@ input: rows.jsonl
 steps:
   - write:
       steps:
-        - keep: active is True
-        - set-var:
-            positives: "[value for value in values if value > 0]"
+        - filter:
+            where: active is True
+        - map:
+            apply: "[value for value in values if value > 0]"
+            into: positives
         - reduce:
             into: selected
             initial: []
-            update: acc + positives
+            update: accum + positives
       fields:
         total: sum(selected)
         doubled: "[value * 2 for value in selected]"
@@ -127,8 +131,9 @@ steps:
             config.write_text("""\
 input: rows.jsonl
 steps:
-  - set-var:
-      doubled: value * 2
+  - map:
+      apply: value * 2
+      into: doubled
   - write: doubled
 """)
             spec = load_spec(config)
@@ -170,7 +175,8 @@ steps:
             config.write_text("""\
 input: rows.jsonl
 steps:
-  - keep: active is True
+  - filter:
+      where: active is True
   - write: missing
 """)
             check = check_spec(load_spec(config))

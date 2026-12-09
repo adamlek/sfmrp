@@ -1,8 +1,9 @@
 from collections.abc import Callable
 from typing import Any
 
+from .expressions import parse_field_expressions
 from .model import Step
-from .steps import parse_expression_step, parse_row_expression
+from .steps import parse_expression_step
 from .yaml_values import Pairs, mapping, sequence, text
 
 
@@ -23,12 +24,8 @@ def parse_write(value: Any, functions: dict[str, Callable[..., Any]]) -> tuple[S
 
 def _write_projection(fields: Any, functions: dict[str, Callable[..., Any]]) -> Step:
     if isinstance(fields, Pairs):
-        expressions = {
-            text(name, "write field"): parse_row_expression(value, f"write field {name!r}", functions)
-            for name, value in mapping(fields, "write fields").items()
-        }
-        source = ", ".join(f"{name!r} = `{expr.source}`" for name, expr in expressions.items())
-        return Step("write", lambda row: {name: expr.evaluate(row) for name, expr in expressions.items()}, source)
+        projection = parse_field_expressions(fields, "write", functions)
+        return Step("write", projection.evaluate, projection.source)
 
     names = (fields,) if isinstance(fields, str) else tuple(sequence(fields, "write fields"))
     names = tuple(text(name, "write field") for name in names)

@@ -70,7 +70,7 @@ def _step_reports(
             yield StepReport(position, summarize(step, None), before.count, None, (), error=error)
             return
         output_schema = after.schema()
-        note = "no records kept" if step.kind == "keep" and before.count and not after.count else None
+        note = "no records kept" if step.kind == "filter" and before.count and not after.count else None
         changes = side_changes(before.schema(), output_schema, step.target)
         yield StepReport(position, summarize(step, output_schema), before.count, after.count, changes, note=note)
 

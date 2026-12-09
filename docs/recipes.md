@@ -7,74 +7,75 @@ separately. See the [usage guide](usage.md) for CLI commands and expression synt
 
 | YAML key | Use it to |
 | --- | --- |
-| `set-var` | Add or replace a field, assign a literal, or set a field only when a condition holds. |
-| `keep` | Filter rows by a boolean, a comparison, membership, or a combination of conditions. |
+| `map` | Compute and add or replace one or more fields on each row. |
+| `filter` | Keep rows that satisfy a predicate. |
 | `reduce` | Count rows, find a maximum, or calculate a separate total for each key. |
 | `write` | Choose fields to emit, compute output values, or run final steps before selecting fields. |
 | `functions` | Give an importable Python function a short name to use in expressions. |
 
 ## Add, replace, or default a field
 
-`set-var` assigns one field per step. Later steps can read the field, and a
-step that assigns an existing field replaces its value. Put a literal under
-`to` and an optional condition under `when`. When the condition is false, the
-row passes through as it is.
+Use `apply` and `into` to assign a single field. This example binds the
+input field `display name` to `name` and gives blank labels a default.
 
 ```yaml
-- set-var:
-    label: 'row["display name"]'
-- set-var: label
-  to: "unnamed"
-  when: "label == ''"
-- set-var:
-    high_reading:
-      expression: reading * 10
-      when: reading >= 10
-- set-var:
-    needs_review:
-      value: true
-      when: reading < 10
+- map:
+    select: {name: "display name"}
+    apply: "name or 'unnamed'"
+    into: label
 ```
 
-The first two steps give blank labels a default. The third computes
-`high_reading` only for readings of at least 10. The last assigns a literal
-boolean only for readings below 10.
+Use a mapping under `apply` to compute multiple fields. Every expression
+reads the same input row. Put a calculation in a subsequent step when it
+needs a field produced by this one.
+
+```yaml
+- map:
+    select: [reading, samples]
+    apply:
+      high_reading: reading * 10
+      needs_review: reading < 10
+      sample_count: len(samples)
+```
 
 ## Filter rows or add a flag
 
-`keep` passes rows through when its condition is truthy. Use `is True` when
-the field must contain the JSON boolean `true`. Use `set-var` to record the
-result of a condition on each row.
+`filter` passes rows through when its `where` expression is truthy. Use
+`is True` when the field must contain the JSON boolean `true`. Use `map`
+to record the result of a condition on each row.
 
 ```yaml
-- keep:
-    when: active is True
-- set-var:
-    above_threshold: reading >= 10
+- filter:
+    where: active is True
+- map:
+    apply: reading >= 10
+    into: above_threshold
 ```
 
-A filter also accepts the shorthand `keep: "reading >= 10"`. To skip rows
-where a field is missing or null, guard the comparison first.
+To skip rows where a field is missing or null, omit `select` and guard the
+comparison first.
 
 ```yaml
-- keep:
-    when: 'row.get("reading") is not None and reading >= 10'
+- filter:
+    where: 'row.get("reading") is not None and reading >= 10'
 ```
 
 Combine membership and range checks to keep readings from selected devices.
 This keeps readings 12 and 18 from device `a` in the example input.
 
 ```yaml
-- keep:
-    when: "device in {'a', 'c'} and 10 <= reading < 20"
+- filter:
+    select: [device, reading]
+    where: "device in {'a', 'c'} and 10 <= reading < 20"
 ```
 
 ## Reduce all rows to one result
 
-`reduce` starts with a fresh copy of `initial`. For each row, `update`
-receives the current accumulator as `acc`. Its return value becomes the
-next accumulator. The step emits one record under the field named by
-`into`. Empty input emits the seed. Any later step sees the result record.
+`reduce` starts with a fresh accumulator from `initial`. For each row,
+`update` receives the result so far as `accum` and returns its new value.
+The step emits one record under the field named by `into`.
+When no rows reach the step, it emits the initial accumulator, with
+`finish` applied if supplied. Later steps receive the result record.
 
 Count the rows that reach the reduction.
 
@@ -82,7 +83,7 @@ Count the rows that reach the reduction.
 - reduce:
     into: row_count
     initial: 0
-    update: acc + 1
+    update: accum + 1
 ```
 
 Find the highest reading. YAML `null` becomes Python `None` in the update.
@@ -91,35 +92,52 @@ Find the highest reading. YAML `null` becomes Python `None` in the update.
 - reduce:
     into: highest_reading
     initial: null
-    update: reading if acc is None else max(acc, reading)
-- set-var:
-    reached_threshold: highest_reading is not None and highest_reading >= 15
+    update: reading if accum is None else max(accum, reading)
+- map:
+    apply: highest_reading is not None and highest_reading >= 15
+    into: reached_threshold
 ```
 
 The final assignment reads the reduction's result. The example input
 produces `{"highest_reading":18,"reached_threshold":true}`.
 
+Use `finish` to compute the result once after the last update. It receives
+the final `accum`, with built-ins and configured functions available.
+
+```yaml
+- reduce:
+    select: [device]
+    initial: "set()"
+    update: accum.union([device])
+    finish: sorted(accum)
+    into: devices
+```
+
+YAML lists, mappings, numbers, booleans, and null can be used as initial
+values. A string under `initial` is a Python expression evaluated without
+row fields. To seed a literal string, write `initial: "'start'"`.
+
 ## Reduce by key
 
-Supply both `by` and `value` to aggregate separately for each key. The
-pipeline evaluates both expressions on each row, gives each new key its
-own copy of `initial`, and updates each group in input order. Inside
-`update`, `acc` is the current group's accumulator and `value` is the
-evaluated contribution. The original row fields are still available.
+Use `by` to aggregate separately for each key. The pipeline evaluates the
+key for each row and gives each new key a fresh accumulator. Inside
+`update`, `accum` is the current group's accumulator and the selected row
+fields are available. If supplied, `finish` runs once for each group's
+final accumulator.
 
 Save this example as `totals.yaml` next to `readings.jsonl`.
 
 ```yaml
 input: readings.jsonl
 steps:
-  - keep:
-      when: active is True
+  - filter:
+      where: active is True
   - reduce:
+      select: [device, reading]
       into: totals_by_device
       by: device
-      value: reading
       initial: 0
-      update: acc + value
+      update: accum + reading
 ```
 
 ```sh
@@ -130,16 +148,14 @@ sfmrp totals.yaml
 {"totals_by_device":{"a":30,"b":8}}
 ```
 
-To count readings per device, give every row a contribution of one. Use the
-quoted expression `"1"` so YAML passes it as an expression string.
+Count readings per device by adding one for each row.
 
 ```yaml
 - reduce:
     into: counts_by_device
     by: device
-    value: "1"
     initial: 0
-    update: acc + value
+    update: accum + 1
 ```
 
 An empty input produces an empty mapping under `into`. Use hashable keys
@@ -159,10 +175,11 @@ functions:
   average: statistics.mean
   sum_products: sfmrp.ops.sum_products
 steps:
-  - set-var:
-      sample_mean: average(samples)
-  - set-var:
-      weighted_sample_sum: "sum_products(samples, [1, 2])"
+  - map:
+      select: [samples]
+      apply:
+        sample_mean: average(samples)
+        weighted_sample_sum: "sum_products(samples, [1, 2])"
 ```
 
 `sum_products` multiplies matching pairs and adds the products. It stops
@@ -179,8 +196,8 @@ Use a final `write` step to emit just the listed fields.
 input: readings.jsonl
 output: out/selected-readings.jsonl
 steps:
-  - keep:
-      when: active is True
+  - filter:
+      where: active is True
   - write: [device, reading]
 ```
 
@@ -207,13 +224,14 @@ the nested steps.
 ```yaml
 - write:
     steps:
-      - keep:
-          when: active is True
-      - set-var:
-          adjusted: reading * 2
+      - filter:
+          where: active is True
+      - map:
+          apply: reading * 2
+          into: adjusted
       - reduce:
           into: total
           initial: 0
-          update: acc + adjusted
+          update: accum + adjusted
     fields: [total]
 ```

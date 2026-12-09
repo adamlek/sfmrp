@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+type Selection = tuple[tuple[str, str], ...]
+
 
 @dataclass(frozen=True)
 class RowExpression:
@@ -13,7 +15,6 @@ class RowExpression:
 @dataclass(frozen=True)
 class Grouping:
     key: RowExpression
-    value: RowExpression
 
 
 @dataclass(frozen=True)
@@ -23,8 +24,10 @@ class Step:
     source: str
     target: str | None = None
     initial: Any = 0
-    when: RowExpression | None = None
     grouping: Grouping | None = None
+    selection: Selection | None = None
+    initial_factory: Callable[[], Any] | None = None
+    finish: RowExpression | None = None
 
 
 @dataclass(frozen=True)

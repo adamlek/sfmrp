@@ -6,19 +6,22 @@ from typing import Any
 from .operators import Operation, match_operator_call
 
 
+def compile_context_expression(source: str, functions: dict[str, Operation]) -> Operation:
+    code = compile(source, "<pipeline expression>", "eval")
+    names = {"__builtins__": vars(builtins), **functions}
+    return lambda **context: eval(code, {**names, **context})
+
+
 def compile_expression(
-    source: str, functions: dict[str, Operation], *, reducer: bool = False, grouped: bool = False,
+    source: str, functions: dict[str, Operation], *, reducer: bool = False,
 ) -> Operation:
     filename = "<pipeline expression>"
     expression = ast.parse(source, filename=filename, mode="eval")
     code = compile(expression, filename, "eval")
     globals_ = {"__builtins__": vars(builtins), **functions}
-    if grouped:
-        return lambda acc, value, row: eval(code, _ExpressionScope(globals_, row=row, acc=acc, value=value))
-
     reserved = {"row", *globals_, *vars(builtins)}
     if reducer:
-        reserved.add("acc")
+        reserved.add("accum")
 
     if (call := match_operator_call(expression.body)) is not None:
         operation, operands = call
@@ -34,11 +37,11 @@ def compile_expression(
                 return operation(values) if len(operands) == 1 else operation(*values)
 
             if reducer:
-                return lambda acc, row: evaluate_native(row)
+                return lambda accum, row: evaluate_native(row)
             return evaluate_native
 
     if reducer:
-        return lambda acc, row: eval(code, _ExpressionScope(globals_, row=row, acc=acc))
+        return lambda accum, row: eval(code, _ExpressionScope(globals_, row=row, accum=accum))
     return lambda row: eval(code, _ExpressionScope(globals_, row=row))
 
 

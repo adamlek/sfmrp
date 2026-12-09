@@ -3,10 +3,9 @@
 ## Configuration and expressions
 
 The YAML loader retains mappings as ordered key-value pairs so configuration
-validation can detect duplicate keys. Once the parser identifies a literal
-value or reduction seed, it converts nested mappings back to ordinary Python
-dictionaries. Each literal assignment, reduction, and reduction group gets
-its own copy where a mutable value could otherwise be shared.
+validation can detect duplicate keys. For a literal reduction seed, the
+parser converts nested mappings back to ordinary Python dictionaries.
+Each reduction and each group get a fresh copy of the seed.
 
 Expressions compile once when the configuration loads. Simple expressions
 that refer directly to row fields can use Python's `operator` functions.
@@ -16,6 +15,11 @@ comprehensions and generators. The separate `sfmrp.ops.compile_lambda` function
 checks the full lambda syntax before replacing a simple lambda with an
 equivalent operator. Run expressions and functions only from configurations
 you trust.
+
+The runner binds a step's selected fields once per row. All expressions
+in a multi-field map read those same inputs, and the runner merges the
+results into the row. A reduction can evaluate an initial expression for
+each new accumulator and a finish expression once the update loop ends.
 
 ## Execution and validation
 

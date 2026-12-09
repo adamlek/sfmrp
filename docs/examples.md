@@ -19,10 +19,13 @@ relative to the YAML file, and `steps` run in the listed order.
 ```yaml
 input: readings.jsonl
 steps:
-  - keep:
-      when: active is True
-  - set-var:
-      doubled_reading: reading * 2
+  - filter:
+      select: [active]
+      where: active is True
+  - map:
+      select: [reading]
+      apply: reading * 2
+      into: doubled_reading
 ```
 
 ```sh
@@ -42,9 +45,14 @@ JSONL input.
 
 | Pipeline | What it demonstrates |
 | --- | --- |
-| [Orders](../pipelines/orders.yaml) | A reusable function, a conditional default, explicit filters, and revenue grouped by customer. |
-| [Documents](../pipelines/documents.yaml) | List transformations, nested fields, a boolean flag, and writing a sorted vocabulary to `data/vocabulary.jsonl`. |
-| [Sensors](../pipelines/sensors.yaml) | An imported statistics function, per-row calculations, and finding the warmest active sensor. |
+| [Orders](../pipelines/orders.yaml) | A per-order total, a filter for qualifying shipments, and revenue grouped by customer. |
+| [Documents](../pipelines/documents.yaml) | Keep English documents, lowercase their tokens, and write a sorted vocabulary to `data/vocabulary.jsonl`. |
+| [Sensors](../pipelines/sensors.yaml) | Keep active sensors, find the peak reading for each, and return the sensor with the highest peak. |
+
+In a reduction, `accum` is the accumulator, the result built up so far.
+For orders, each customer's accumulator starts at zero and grows with
+each qualifying order. For documents, it holds the unique tokens seen
+so far. For sensors, it holds the warmest sensor seen so far.
 
 Run the orders sample.
 

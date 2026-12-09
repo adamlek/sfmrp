@@ -26,7 +26,7 @@ def parse_spec(document: Pairs, base_dir: Path, *, input_path: Path | None = Non
 
     functions = {}
     for name, reference in mapping(options.get("functions", Pairs()), "functions").items():
-        if not name.isidentifier() or iskeyword(name) or name in {"acc", "row", "__builtins__", "__debug__"}:
+        if not name.isidentifier() or iskeyword(name) or name in {"row", "__builtins__", "__debug__"}:
             raise ValueError(f"invalid function name {name!r}")
         functions[name] = resolve_import(text(reference, f"function {name!r}").strip())
 
@@ -51,8 +51,6 @@ def _parse_steps(options: dict[str, Any], functions: dict[str, Callable[..., Any
 
 
 def resolve_import(source: str) -> Callable[..., Any]:
-    if source == "ops.sum_products":
-        source = "sfmrp.ops.sum_products"
     module_name, _, attr = source.rpartition(".")
     if not module_name or not attr:
         raise ValueError(f"expected a dotted function path like 'module.func', got {source!r}")

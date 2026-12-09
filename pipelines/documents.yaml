@@ -1,28 +1,18 @@
-# Clean up English documents, then build their shared vocabulary.
 input: ../data/documents.jsonl
 output: ../data/vocabulary.jsonl
 
 steps:
-  - keep:
-      when: lang == 'en'
+  - filter:
+      where: lang == 'en'
 
-  - set-var:
-      tokens: "[token.lower() for token in tokens]"
-
-  - set-var:
-      avg_rating: sum(ratings) / len(ratings) if ratings else None
-
-  - set-var:
-      author: meta['author']
-
-  - set-var:
-      well_rated: avg_rating is not None and avg_rating >= 4
+  - map:
+      apply: "[token.lower() for token in tokens]"
+      into: tokens
 
   - reduce:
       into: vocabulary
-      initial: []
-      update: set(acc).union(tokens)
+      initial: "set()"
+      update: accum.union(tokens)
+      finish: sorted(accum)
 
-  - write:
-      fields:
-        vocabulary: sorted(vocabulary)
+  - write: vocabulary

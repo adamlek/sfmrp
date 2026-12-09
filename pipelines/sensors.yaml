@@ -1,29 +1,17 @@
-# Summarise each sensor's readings, then find the warmest active sensor.
 input: ../data/sensors.jsonl
 
-functions:
-  average: statistics.mean
-
 steps:
-  - set-var:
-      mean: average(readings)
+  - filter:
+      where: active
 
-  - set-var:
-      peak: max(readings)
-
-  - set-var:
-      lat: location['lat']
-
-  - set-var:
-      battery_low: battery is None or battery < 20
-
-  - set-var:
-      outdoor: "'outdoor' in tags"
-
-  - keep:
-      when: bool(active) is True
+  - map:
+      apply: max(readings)
+      into: peak_temperature
 
   - reduce:
       into: warmest
       initial: null
-      update: "[sensor, peak] if acc is None or peak > acc[1] else acc"
+      update: >-
+        {"sensor": sensor, "peak_temperature": peak_temperature}
+        if accum is None or peak_temperature > accum["peak_temperature"]
+        else accum

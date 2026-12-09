@@ -34,16 +34,16 @@ pipeline:
             config.write_text("""\
 input: records.jsonl
 functions:
-  products: ops.sum_products
+  products: sfmrp.ops.sum_products
 steps:
-  - set-var:
-      score: products(left, right)
+  - map:
+      apply: products(left, right)
+      into: score
   - reduce:
       into: scores
       by: category.upper()
-      value: score * 2
       initial: {observations: [0]}
-      update: "acc['observations'].append(value) or acc"
+      update: "accum['observations'].append(score * 2) or accum"
 """)
             spec = load_spec(config)
             first = list(run(spec))
@@ -58,7 +58,7 @@ steps:
         self.assertEqual(empty, [{"scores": {}}])
         self.assertTrue(check.ok, check.reports)
 
-    def test_conditional_assignment_and_keep(self) -> None:
+    def test_filter_and_conditional_map_expressions(self) -> None:
         with TemporaryDirectory() as temporary:
             config = Path(temporary) / "pipeline.yaml"
             config.with_name("records.jsonl").write_text(
@@ -70,15 +70,12 @@ steps:
             config.write_text("""\
 input: records.jsonl
 steps:
-  - keep:
-      when: active is True
-  - set-var:
-      score:
-        expression: size * 2
-        when: not label
-  - set-var: label
-    to: default
-    when: bool(label) is False
+  - filter:
+      where: active is True
+  - map:
+      apply:
+        score: size * 2 if not label else None
+        label: label or 'default'
 """)
             spec = load_spec(config)
             result = list(run(spec))
@@ -86,7 +83,7 @@ steps:
 
         self.assertEqual(result, [
             {"active": True, "label": "default", "size": 3, "score": 6},
-            {"active": True, "label": "custom"},
+            {"active": True, "label": "custom", "score": None},
         ])
         self.assertTrue(check.ok, check.reports)
 
@@ -104,16 +101,20 @@ input: records.jsonl
 functions:
   add: operator.add
 steps:
-  - keep: "enabled and values"
-  - set-var:
-      score: "add(sum(value * factor for value in values), len(values))"
-  - set-var:
-      threshold: "score + factor"
-  - keep: "threshold > 10"
+  - filter:
+      where: enabled and values
+  - map:
+      apply: "add(sum(value * factor for value in values), len(values))"
+      into: score
+  - map:
+      apply: score + factor
+      into: threshold
+  - filter:
+      where: threshold > 10
   - reduce:
       into: scores
       initial: {}
-      update: "acc.update({row['acc']: score}) or acc"
+      update: "accum.update({row['acc']: score}) or accum"
 """)
             spec = load_spec(config)
             results = [list(run(spec)), list(run(spec))]
@@ -130,12 +131,13 @@ steps:
             config.write_text("""\
 input: empty.jsonl
 steps:
-  - set-var:
-      derived: "source + 1"
+  - map:
+      apply: "source + 1"
+      into: derived
   - reduce:
       into: result
       initial: 0
-      update: "acc + derived"
+      update: "accum + derived"
 """)
             spec = load_spec(config)
             result = list(run(spec))
